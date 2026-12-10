@@ -73,6 +73,9 @@ Everything runs locally. No telemetry. No external AI services. No accounts.
 
 ## Quick start
 
+> New to ContinuityLab? The full new-developer journey — install, first run,
+> contracts, gating, dashboard — is in [docs/ONBOARDING.md](docs/ONBOARDING.md).
+
 **Option A — install the released wheel (no build needed):**
 
 ```bash

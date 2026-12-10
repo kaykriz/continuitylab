@@ -1,0 +1,143 @@
+# Waiver Workflow Example — **UNFINISHED (scaffold only)**
+
+> **⚠️ UNFINISHED — this example is prepared but NOT complete.**
+> The waiver-approval step depends on the **Phase-1 structured waiver API/CLI**
+> (in progress on the dashboard track; see `DEVELOPMENT_STATUS.md`, ADR 0009
+> and issues #2/#4). Until that lands, step 2 below can only be done by
+> hand-editing the contract file. Do not treat this directory as a working
+> example yet. See "What remains for Phase 2" at the bottom.
+
+## Purpose
+
+Issue #4 asks for an example covering the **full waiver loop**:
+
+1. **Detect** the regression — `run` reports `REGRESSION` (exit 1).
+2. **Record a waiver with a reason** — who approved, when, why, scoped to what,
+   expiring when.
+3. **Gate passes with the waiver** — a gate requirement with
+   `allowed_verdicts: ["pass", "waived"]` accepts the waived run (exit 0).
+4. **Report shows the waived status** — the audit trail (waiver id,
+   justification, approver) survives into reports and run records.
+
+## What the scaffold contains (verified)
+
+Everything here runs on the **mock adapter** — no Godot required.
+
+| Path | Contents |
+|---|---|
+| `continuitylab.json` | Project config: `waiver-1.0` (baseline) and `waiver-1.1-regressed` (candidate carrying the injected regression: `restore_power` forgets to unlock the `scan` ability), plus the gate requirement `quest-continuity` (`allowed_verdicts: ["pass", "waived"]`). |
+| `contracts/intended-change.json` | The waiver target: `set_compare superset` rule `abilities-superset` on `abilities.unlocked`. `waivers[]` is **empty** — Phase 2 records waivers through the structured API/CLI. |
+| `scenarios/quest.json` | Full quest chain (`collect_scrap` ×2, `craft_coil`, `restore_power`) against the regressed candidate. |
+| `fixtures/quest-save.bin` + `manifest.json` | The historical fixture with its sha256 manifest; import is hash-verified (write-once museum, ADR 0005). |
+
+Verified scaffold checks (from this directory, venv activated):
+
+```bash
+continuitylab validate contract contracts/intended-change.json
+# → OK   contracts/intended-change.json (intended-change, 1 rules, 0 waivers)
+continuitylab validate scenario scenarios/quest.json
+# → OK   scenarios/quest.json (quest, 4 actions)
+continuitylab version list
+# → waiver-1.0 / waiver-1.1-regressed listed
+```
+
+## The walkthrough (target shape)
+
+**Step 0 — import the fixture** (required before any run or gate):
+
+```bash
+continuitylab fixture import fixtures/quest-save.bin \
+  --id save-001 --version waiver-1.0 --schema 1 --tag quest
+```
+
+**Step 1 — detect the regression:**
+
+```bash
+continuitylab run --scenario scenarios/quest.json
+echo "exit=$?"
+```
+
+Expected (verified equivalent on the mock adapter — see
+`docs/BEHAVIOUR_CONTRACTS.md` §8.6):
+
+```text
+verdict: REGRESSION — verdict=regression; rules=1 violated=1 waived=0; ...
+first divergence: step 3 (restore_power) — contract: intended-change/abilities-superset: candidate set missing baseline elements: ['scan']
+exit=1
+```
+
+**Step 2 — record the waiver with a reason:**
+
+- **Phase 2 (pending):** via the structured waiver API/CLI landing with
+  Phase 1 — an approval record carrying approver, timestamp, justification,
+  scope (version pairs / fixture tags) and optional expiry, validated at the
+  boundary and written into the contract's `waivers[]` with an audit trail.
+  The exact command/endpoint name is a Phase-1 decision.
+- **Today (interim, hand-edit):** add the waiver object to
+  `contracts/intended-change.json`'s `waivers[]`:
+
+  ```json
+  {
+    "waiver_id": "w-scan-delayed",
+    "rule_id": "abilities-superset",
+    "justification": "v1.1 intentionally moves the scan ability to the v1.2 reward track; players keep it via the backup terminal.",
+    "approved_by": "lead@example.dev",
+    "date": "2026-12-01",
+    "expires": "2027-06-01",
+    "scope": {
+      "version_pairs": [["waiver-1.0", "waiver-1.1-regressed"]],
+      "fixture_tags": ["quest"]
+    }
+  }
+  ```
+
+  This works today and is exactly what `tests/integration/test_gate_waivers.py`
+  pins; it just lacks the structured approval workflow (validation, API,
+  dashboard editor) that Phase 1 provides.
+
+**Step 3 — gate passes with the waiver:**
+
+```bash
+continuitylab gate
+echo "exit=$?"
+# → [PASS] quest-continuity: waived — ...  /  gate PASSED  /  exit=0
+```
+
+(The gate requirement in `continuitylab.json` already allows `["pass",
+"waived"]`. Flip it to `["pass"]` to see the waived-blocked outcome, exit 1.)
+
+**Step 4 — report shows the waived status:**
+
+```bash
+continuitylab report <run-id>
+```
+
+The markdown/HTML/JSON reports render the rule as `waived` with the waiver id
+and justification inline; the run record keeps `status: waived`,
+`waiver_id` and the full audit details.
+
+## What remains for Phase 2 (UNFINISHED)
+
+1. **Waiver approval via the structured waiver API/CLI** (Phase-1 dependency,
+   dashboard track): replace the hand-edit step with the recorded-approval
+   flow; wire the final command/endpoint name into this README.
+2. **End-to-end verification** of the complete loop (steps 0–4) against the
+   final API/CLI, with real outputs pasted here (currently only the interim
+   hand-edit path is verified — via `docs/BEHAVIOUR_CONTRACTS.md` §8.6 and
+   `tests/integration/test_gate_waivers.py`).
+3. **Optional extension:** re-run the walkthrough against the real Godot demo
+   project (`examples/demo-project/`, `outpost-1.0` → `outpost-1.1` carries
+   the same scan-ability regression class) so the example uses real builds;
+   its `fixtures/` are hash-verified via manifest.
+4. **Completion hygiene:** update `README.md`/examples index and
+   `DEVELOPMENT_STATUS.md`, and remove this UNFINISHED marker only when the
+   loop is verified end-to-end.
+
+## Related
+
+- `docs/BEHAVIOUR_CONTRACTS.md` — §4 waiver semantics; §8.6 runnable
+  waiver/gate walkthrough on the mock adapter.
+- `tests/integration/test_gate_waivers.py` — pinned gate/waiver matrix
+  (waived-pass vs waived-blocked, expired/malformed/scope-mismatch waivers).
+- `examples/demo-project/` — Godot-based demo carrying the same regression
+  class.

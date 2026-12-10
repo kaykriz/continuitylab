@@ -1,0 +1,17 @@
+{
+  "schema": "cl-contract/1",
+  "contract_id": "intended-change",
+  "title": "Abilities are never lost (waiver target)",
+  "description": "The rule this example's waiver approves. The waivers[] array is empty in the scaffold: Phase 2 records waivers through the structured waiver API/CLI (see README.md \u2014 UNFINISHED).",
+  "rules": [
+    {
+      "kind": "set_compare",
+      "rule_id": "abilities-superset",
+      "description": "Abilities unlocked in the baseline must never be lost in the candidate.",
+      "set_op": "superset",
+      "baseline_path": "abilities.unlocked",
+      "candidate_path": "abilities.unlocked"
+    }
+  ],
+  "waivers": []
+}

@@ -77,3 +77,17 @@ channel by design. No issue was closed to reduce the open count.
 - Issues remain enabled for genuine bug reports, feature suggestions and
   community feedback; voluntary contributions welcomed (#2 reply) without
   external assistance becoming a dependency.
+
+## Addendum (2026-12-11): maintenance-policy update
+
+Owner policy update: do not create public GitHub issues for our own planned
+work; maintain the development backlog locally; close existing issues once
+their fixes are verified; publish completed, tested improvements through
+release notes; request owner approval before publishing releases.
+
+Consequence for #1–#4: the 2026-12-10 disposition ("kept open as public
+suggestion records") is superseded. These maintainer-created tasks are tracked
+only in ROADMAP.md / DEVELOPMENT_STATUS.md; each will be closed with a
+technical explanation referencing the verifying commit and the v0.2.0-alpha
+release once its fix is verified and published. #5 remains open as the
+community-feedback channel (bug reports, feature requests, feedback).

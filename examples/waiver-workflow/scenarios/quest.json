@@ -1,0 +1,16 @@
+{
+  "schema": "cl-scenario/1",
+  "scenario_id": "quest",
+  "title": "Reactor quest chain against the regressed candidate",
+  "fixture_id": "save-001",
+  "baseline_version_id": "waiver-1.0",
+  "candidate_version_id": "waiver-1.1-regressed",
+  "actions": [
+    {"action_id": "collect_scrap"},
+    {"action_id": "collect_scrap"},
+    {"action_id": "craft_coil", "params": {"amount": 1}},
+    {"action_id": "restore_power"}
+  ],
+  "contracts": ["intended-change.json"],
+  "check_save_reload": true
+}

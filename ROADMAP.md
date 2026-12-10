@@ -114,11 +114,12 @@ and docs/examples tracks run alongside under GPU coordination.
 - Windows-specific installer polish (design is cross-platform-conscious; CI covers Linux).
 ## Internal maintenance backlog (maintainer-executed)
 
-Per the autonomous-maintenance policy, these tasks are executed by maintainer
-agents and tracked here and in DEVELOPMENT_STATUS.md; they are not recruited
-through GitHub labels. Public records: issues #1–#4 (recruitment labels
-removed; kept open as suggestion records). Issue-resolution report:
-`docs/ISSUE_RESOLUTION_0.1.1.md`.
+Per the maintenance policy (updated 2026-12-11), these tasks are executed by
+maintainer agents and tracked here and in DEVELOPMENT_STATUS.md only; no
+public GitHub issues are created or kept for our own planned work. The
+maintainer-created issues #1–#4 are closed once their fixes are verified and
+published (see `docs/ISSUE_RESOLUTION_0.1.1.md` addendum). Issue #5 remains
+open as the community-feedback channel.
 
 - [ ] #1 — Worked examples for all four contract rule kinds in
       `docs/BEHAVIOUR_CONTRACTS.md`.

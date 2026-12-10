@@ -1,0 +1,60 @@
+{
+  "schema": "cl-project/1",
+  "project_id": "waiver-workflow-demo",
+  "name": "Waiver Workflow Demo",
+  "data_dir": "data",
+  "tools": {
+    "godot_bin": null
+  },
+  "versions": [
+    {
+      "version_id": "waiver-1.0",
+      "game_id": "waiver-demo-game",
+      "label": "baseline (no injected regressions)",
+      "adapter": "mock",
+      "launch": {
+        "command": [
+          "true"
+        ],
+        "env": {},
+        "startup_timeout_seconds": 60.0,
+        "request_timeout_seconds": 30.0,
+        "shutdown_timeout_seconds": 10.0
+      },
+      "metadata": {
+        "mock_regressions": "false"
+      }
+    },
+    {
+      "version_id": "waiver-1.1-regressed",
+      "game_id": "waiver-demo-game",
+      "label": "candidate (carries the injected scan-ability regression)",
+      "adapter": "mock",
+      "launch": {
+        "command": [
+          "true"
+        ],
+        "env": {},
+        "startup_timeout_seconds": 60.0,
+        "request_timeout_seconds": 30.0,
+        "shutdown_timeout_seconds": 10.0
+      },
+      "metadata": {
+        "mock_regressions": "true"
+      }
+    }
+  ],
+  "gate": {
+    "requirements": [
+      {
+        "requirement_id": "quest-continuity",
+        "description": "Reactor quest continuity in the candidate build",
+        "scenario": "quest",
+        "allowed_verdicts": [
+          "pass",
+          "waived"
+        ]
+      }
+    ]
+  }
+}

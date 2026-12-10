@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..core.errors import AdapterError
+from ..core.canonical import state_hash
 from .protocol import (
     HelloResult,
     PROTOCOL_VERSION,
@@ -61,6 +62,10 @@ MOCK_PROFILE = {
         {"action_id": "save_game", "description": "Save the game", "category": "persistence"},
     ],
 }
+
+#: Set paths of the mock profile (abilities.unlocked is an unordered set);
+#: used to canonicalise observation hashes recorded in session logs.
+_MOCK_SET_PATHS = tuple(sp["pattern"] for sp in MOCK_PROFILE["set_paths"])
 
 
 def initial_mock_state() -> dict[str, Any]:
@@ -163,7 +168,17 @@ class MockGameState:
 
 
 class MockAdapter:
-    """In-process adapter implementing the protocol surface directly."""
+    """In-process adapter implementing the protocol surface directly.
+
+    ``session_log`` (a :class:`~continuitylab.recording.writer.SessionLogWriter`)
+    enables cl-session/1 semantic action logging (ADR 0008): every
+    ``execute_action`` invocation is appended to the session log with its
+    action id, params, resulting observation hash, step index and timestamp.
+    The recorder injects the writer after the ``hello`` handshake (the meta
+    and catalog records are written first); protocol semantics are unchanged —
+    a session-logging failure never breaks ``execute_action`` (it is surfaced
+    via ``events`` and the recorder's read-back count instead).
+    """
 
     def __init__(
         self,
@@ -171,10 +186,12 @@ class MockAdapter:
         regressions: bool = False,
         game_version: str = "mock-1.0",
         workdir: Path | None = None,
+        session_log: Any = None,
     ) -> None:
         self.game = MockGameState(regressions=regressions)
         self.game_version = game_version
         self.workdir = Path(workdir) if workdir else None
+        self.session_log = session_log
         self._terminated = False
         self.events: list[dict[str, Any]] = []
 
@@ -221,7 +238,9 @@ class MockAdapter:
             })
         if method == "execute_action":
             action_id = str(params.get("action_id", ""))
-            ok, err = self.game.execute(action_id, params.get("params", {}))
+            raw_params = params.get("params", {})
+            action_params = raw_params if isinstance(raw_params, dict) else {}
+            ok, err = self.game.execute(action_id, action_params)
             result: dict[str, Any] = {
                 "ok": ok,
                 "error": err,
@@ -231,6 +250,7 @@ class MockAdapter:
                 save_path = self.workdir / "saved_game.json"
                 self.game.save_snapshot(save_path)
                 result["save_path"] = str(save_path)
+            self._log_session_action(action_id, action_params, result)
             return result
         if method == "checkpoint":
             raise AdapterError("mock adapter does not support checkpoints")
@@ -243,3 +263,34 @@ class MockAdapter:
 
     def terminate(self) -> None:
         self._terminated = True
+
+    # -- session logging (cl-session/1, ADR 0008) --------------------------------
+
+    def _log_session_action(
+        self, action_id: str, params: dict[str, Any], result: dict[str, Any]
+    ) -> None:
+        """Append this execute_action invocation to the session log, if enabled.
+
+        Logging must never break the protocol: failures are recorded as events
+        (the recorder's read-back count surfaces incomplete logs honestly).
+        """
+        if self.session_log is None:
+            return
+        observation_hash = None
+        if result.get("ok") and isinstance(result.get("observation"), dict):
+            observation_hash = state_hash(
+                result["observation"], set_paths=_MOCK_SET_PATHS
+            )
+        try:
+            self.session_log.record_action(
+                action_id,
+                params,
+                observation_hash=observation_hash,
+                ok=bool(result.get("ok")),
+                error=result.get("error") if not result.get("ok") else None,
+            )
+        except Exception as exc:  # noqa: BLE001 - logging must not break protocol
+            self.events.append({
+                "event": "session_log_error",
+                "data": {"message": str(exc), "action_id": action_id},
+            })

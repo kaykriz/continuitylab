@@ -8,6 +8,7 @@ the API never executes code from user input.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,12 @@ from ..reports.generator import generate_html, generate_markdown
 from ..reports.generator import write_reports
 from ..services import ProjectServices
 from .jobs import Job, JobManager
+from .profiles import derive_path_candidates, validate_game_id
+
+#: Strict id pattern shared by versions/contracts (and game ids at the
+#: profiles boundary). First char alphanumeric; no separators, so path
+#: traversal via an id is impossible by construction.
+_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 router = APIRouter(prefix="/api")
 
@@ -113,6 +120,10 @@ class FixtureImportRequest(StrictModel):
 
 
 class ContractValidateRequest(StrictModel):
+    data: dict[str, Any]
+
+
+class ContractSaveRequest(StrictModel):
     data: dict[str, Any]
 
 
@@ -339,6 +350,75 @@ def validate_contract(body: ContractValidateRequest) -> dict[str, Any]:
     }
 
 
+@router.put("/contracts/{contract_id}")
+def save_contract(contract_id: str, body: ContractSaveRequest) -> dict[str, Any]:
+    """Persist a validated contract file for the dashboard builder.
+
+    The payload goes through the exact same strict ``cl-contract/1`` schema as
+    the CLI and the live-validation endpoint before anything is written; an
+    invalid contract is rejected with 422 and no file is touched. ``contract_id``
+    is validated against the strict id pattern (no separators, no traversal)
+    and the write target is additionally checked for containment inside the
+    project contracts directory (defence in depth, mirroring
+    ``resolve_contract_ref``). Writes are atomic (tmp file + replace).
+    """
+    services = _services()
+    if "\x00" in contract_id or not _ID_PATTERN.match(contract_id):
+        raise HTTPException(
+            status_code=400, detail=f"invalid contract id: {contract_id!r}"
+        )
+    try:
+        contract = load_contract_file(body.data)
+    except ContinuityLabError as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": exc.code, "message": str(exc)}
+        )
+    if contract.contract_id != contract_id:
+        raise HTTPException(
+            status_code=422,
+            detail="contract_id in the payload does not match the URL contract_id",
+        )
+    directory = services.project.contracts_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{contract_id}.json"
+    base = directory.resolve()
+    if target.resolve().parent != base:
+        # Unreachable for pattern-valid ids; kept as an explicit containment gate.
+        raise HTTPException(
+            status_code=400, detail="contract id escapes the contracts directory"
+        )
+    tmp = target.with_name(f"{target.name}.tmp")
+    tmp.write_text(json.dumps(body.data, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(target)
+    return {
+        "saved": contract_id,
+        "path": str(target.relative_to(services.project.project_dir)),
+        "contract": contract.model_dump(mode="json"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# game profiles — observation path candidates for the contract builder
+# ---------------------------------------------------------------------------
+
+
+@router.get("/profiles/{game_id}/paths")
+def profile_paths(game_id: str) -> dict[str, Any]:
+    """Observation path autocomplete candidates for a game (ADR 0009).
+
+    Derived from persisted run records only (adapter-declared profiles +
+    stored step observations); see :mod:`.profiles` for the honest sourcing
+    notes. Unknown game ids 404; malformed/traversal ids 400.
+    """
+    error = validate_game_id(game_id)
+    if error is not None:
+        raise HTTPException(status_code=400, detail=error)
+    result = derive_path_candidates(_services(), game_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"unknown game: {game_id}")
+    return result
+
+
 # ---------------------------------------------------------------------------
 # scenarios
 # ---------------------------------------------------------------------------
@@ -408,11 +488,73 @@ def list_runs(limit: int = Query(100, ge=1, le=1000)) -> list[dict[str, Any]]:
     ]
 
 
+def _find_waivers_by_contract(
+    services: ProjectServices,
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Map contract_id → {waiver_id: waiver record dump} from current files.
+
+    Used to enrich run detail with structured waiver records (issue #2).
+    Run records persist only ``waiver_id`` per verdict; the waiver record
+    itself (approver, date, justification, expiry, scope) lives in the
+    contract file, so this is a read-time join. Invalid files are skipped.
+    """
+    index: dict[str, dict[str, dict[str, Any]]] = {}
+    for path in _list_contract_files(services):
+        try:
+            data = _read_json(path)
+            contract = load_contract_file(data)
+        except (ContinuityLabError, HTTPException):
+            continue
+        index[contract.contract_id] = {
+            w.waiver_id: w.model_dump(mode="json") for w in contract.waivers
+        }
+    return index
+
+
+def _attach_waiver_records(stored: dict[str, Any]) -> None:
+    """Attach structured waiver records to waived verdicts of a stored run.
+
+    Additive response enrichment only — the persisted run record is not
+    modified. Each verdict with a ``waiver_id`` gains a ``waiver`` key: the
+    structured record from the *current* contract file, or ``null`` when the
+    record cannot be resolved (contract file removed/edited since the run).
+    The run-time justification always remains in ``verdict.details``.
+    """
+    services = _services()
+    record = stored.get("record") or {}
+    contract_results = record.get("contract_results") or []
+    waiver_index = _find_waivers_by_contract(services)
+    missing: list[str] = []
+    for result in contract_results:
+        if not isinstance(result, dict):
+            continue
+        contract_id = result.get("contract_id")
+        waivers = waiver_index.get(contract_id, {}) if isinstance(contract_id, str) else {}
+        for verdict in result.get("verdicts") or []:
+            if not isinstance(verdict, dict):
+                continue
+            waiver_id = verdict.get("waiver_id")
+            if not waiver_id:
+                continue
+            waiver = waivers.get(waiver_id)
+            verdict["waiver"] = waiver
+            if waiver is None:
+                missing.append(f"{contract_id}/{waiver_id}")
+    note = (
+        "Waiver records are joined from the current contract files at read "
+        "time; verdict.details preserves the run-time justification text."
+    )
+    if missing:
+        note += f" Unresolvable waiver ids: {', '.join(sorted(missing))}."
+    stored["waiver_note"] = note
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str) -> dict[str, Any]:
     record = _services().db.get_run(run_id)
     if record is None:
         raise HTTPException(status_code=404, detail=f"unknown run: {run_id}")
+    _attach_waiver_records(record)
     return record
 
 

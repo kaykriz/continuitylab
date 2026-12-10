@@ -3,13 +3,20 @@ extends RefCounted
 const VersionInfo := preload("res://version.gd")
 const CanonicalHash := preload("res://adapter/canonical_hash.gd")
 
-# ClAdapter — cl_protocol:1 request handling (pure logic, no I/O).
+# ClAdapter — cl_protocol:1 request handling (pure protocol logic; the only
+# I/O is the opt-in cl-session/1 semantic action log, see below).
 # Referenced via preload() from main.gd (NOT class_name: global class names
 # need a prebuilt class cache, which fresh headless projects don't have).
 #
 # main.gd owns the stdio loop: it reads lines from stdin (M1-verified pattern),
 # calls handle_line(), prints the returned response line to stdout, and exits
 # when should_exit is set. All logging goes to stderr (printerr), never stdout.
+#
+# Session logging (ADR 0008): when CL_SESSION_LOG names a file in the
+# environment, every execute_action invocation is appended to it as one NDJSON
+# record (action id, params, observation hash, step index, timestamp). The
+# engine writes the meta/catalog records and reads the file back; protocol
+# semantics are unchanged and logging failures never break the wire protocol.
 #
 # Envelope rules (docs/ADAPTER_PROTOCOL.md §2):
 #   - responses carry exactly cl_protocol/type/id/ok/result|error
@@ -18,8 +25,22 @@ const CanonicalHash := preload("res://adapter/canonical_hash.gd")
 
 const PROTOCOL_VERSION := 1
 
+# Session logging (cl-session/1, ADR 0008). When the environment variable
+# CL_SESSION_LOG names a file, every execute_action invocation is appended as
+# one NDJSON record. The engine (`continuitylab record`) writes the meta and
+# catalog records and reads the file back; this adapter only appends action
+# records. Logging failures go to stderr and never break the protocol.
+const SESSION_LOG_ENV_VAR := "CL_SESSION_LOG"
+const MAX_SESSION_RECORD_BYTES := 1048576  # 1 MiB, mirrors the engine's cap
+
 var should_exit := false
 var _loaded := false
+var _session_log_path := ""
+var _session_step := 0
+
+
+func _init() -> void:
+	_session_log_path = OS.get_environment(SESSION_LOG_ENV_VAR)
 
 
 func handle_line(line: String) -> String:
@@ -217,6 +238,8 @@ func _handle_execute_action(request_id, params: Dictionary) -> String:
 	if typeof(action_params) != TYPE_DICTIONARY:
 		action_params = {}
 	var result: Dictionary = GameState.execute_action(action_id, action_params)
+	if _session_log_path != "":
+		_log_session_action(action_id, action_params, result)
 	if bool(result.get("ok", false)):
 		var payload := {"ok": true, "error": null, "observation": result.get("observation")}
 		if result.has("save_path"):
@@ -224,6 +247,54 @@ func _handle_execute_action(request_id, params: Dictionary) -> String:
 		return _ok_response(request_id, payload)
 	# Game-level failure: the protocol call succeeded; the action did not.
 	return _ok_response(request_id, {"ok": false, "error": String(result.get("error", "action failed")), "observation": null})
+
+
+# -- Session logging (cl-session/1, ADR 0008) ----------------------------------
+#
+# One NDJSON record per execute_action invocation:
+#   {"type":"action","step_index":N,"action_id":...,"params":{...},
+#    "observation_hash":...,"ok":...,"error":...,"timestamp":...}
+# Session logs carry no save content beyond hashes and params. Appending uses
+# READ_WRITE + seek_end (Godot 4.7: FileAccess.WRITE truncates an existing
+# file, which would destroy the engine-written meta/catalog records).
+
+func _log_session_action(action_id: String, params: Dictionary, result: Dictionary) -> void:
+	var ok := bool(result.get("ok", false))
+	var observation = result.get("observation")
+	var observation_hash = null
+	if ok and observation != null and typeof(observation) == TYPE_DICTIONARY:
+		observation_hash = CanonicalHash.hash_observation(observation)
+	var record := {
+		"type": "action",
+		"step_index": _session_step,
+		"action_id": action_id,
+		"params": params,
+		"observation_hash": observation_hash,
+		"ok": ok,
+		"error": result.get("error") if not ok else null,
+		"timestamp": _session_timestamp(),
+	}
+	_session_step += 1
+	var line := JSON.stringify(record)
+	if line.to_utf8_buffer().size() > MAX_SESSION_RECORD_BYTES:
+		printerr("[cl] session record for '%s' exceeds the size limit; not logged" % action_id)
+		return
+	var fh := FileAccess.open(_session_log_path, FileAccess.ModeFlags.READ_WRITE)
+	if fh == null:
+		printerr("[cl] cannot open session log '%s': error %d" % [
+			_session_log_path, FileAccess.get_open_error()])
+		return
+	fh.seek_end()
+	fh.store_line(line)
+	fh.close()
+
+
+func _session_timestamp() -> String:
+	var d := Time.get_datetime_dict_from_system()
+	return "%04d-%02d-%02dT%02d:%02d:%02d" % [
+		int(d.get("year", 0)), int(d.get("month", 0)), int(d.get("day", 0)),
+		int(d.get("hour", 0)), int(d.get("minute", 0)), int(d.get("second", 0)),
+	]
 
 
 func _ok_response(request_id, result) -> String:

@@ -9,6 +9,11 @@ adapter process and compares observations between two builds.
 Time budget: roughly an hour for the first end-to-end run, more for contract
 authoring.
 
+> New to ContinuityLab itself (as opposed to integrating it into Godot)? Start
+> with [ONBOARDING.md](ONBOARDING.md): install, a mock-adapter first run with
+> no engine, contract authoring, gating and the dashboard. This tutorial picks
+> up from there with real builds.
+
 ## 0. Prerequisites
 
 - Your game builds headless (`godot --headless --path <project>` works).
@@ -175,7 +180,10 @@ Exit codes: 0 pass, 1 gate failure, 2 configuration error, 3 execution error,
 
 ## Further reading
 
+- `docs/ONBOARDING.md` — the full new-developer journey (install → first run
+  → contracts → gate → dashboard), mock adapter first.
 - `docs/ADAPTER_PROTOCOL.md` — normative protocol.
-- `docs/BEHAVIOUR_CONTRACTS.md` — rule kinds and authoring guidance.
+- `docs/BEHAVIOUR_CONTRACTS.md` — rule kinds and authoring guidance; §8 has
+  runnable worked examples for all four rule kinds.
 - `docs/TESTING.md` — how the engine tests itself.
 - `docs/PRIOR_ART.md` — what already exists in this space and why this design.

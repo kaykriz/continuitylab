@@ -1,0 +1,50 @@
+{
+  "schema": "cl-project/1",
+  "project_id": "my-game",
+  "name": "My Game Lab",
+  "data_dir": "data",
+  "tools": {
+    "godot_bin": null
+  },
+  "versions": [
+    {
+      "version_id": "game-1.0",
+      "game_id": "my-game",
+      "label": "",
+      "adapter": "mock",
+      "launch": {
+        "command": [
+          "true"
+        ],
+        "env": {},
+        "startup_timeout_seconds": 60.0,
+        "request_timeout_seconds": 30.0,
+        "shutdown_timeout_seconds": 10.0
+      },
+      "metadata": {
+        "mock_regressions": "false"
+      }
+    },
+    {
+      "version_id": "game-1.1",
+      "game_id": "my-game",
+      "label": "",
+      "adapter": "mock",
+      "launch": {
+        "command": [
+          "true"
+        ],
+        "env": {},
+        "startup_timeout_seconds": 60.0,
+        "request_timeout_seconds": 30.0,
+        "shutdown_timeout_seconds": 10.0
+      },
+      "metadata": {
+        "mock_regressions": "true"
+      }
+    }
+  ],
+  "gate": {
+    "requirements": []
+  }
+}

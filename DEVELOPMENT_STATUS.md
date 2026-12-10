@@ -26,10 +26,12 @@ prep. Capability 5 deferred (ADR 0010).
 
 ## Internal maintenance backlog (maintainer-executed)
 
-Per the autonomous-maintenance policy these tasks are executed by maintainer
-agents (tracked in ROADMAP.md; public records: issues #1–#4, recruitment
-labels removed). Issue reconciliation for the v0.1.1 cycle:
-`docs/ISSUE_RESOLUTION_0.1.1.md`.
+Per the maintenance policy (updated 2026-12-11) these tasks are executed by
+maintainer agents and tracked in ROADMAP.md / this file only; no public
+issues are created or kept for our own planned work. Maintainer-created
+issues #1–#4 close once fixes are verified and published (v0.2.0-alpha);
+issue #5 stays open as the community-feedback channel. Reconciliation:
+`docs/ISSUE_RESOLUTION_0.1.1.md` (+ addendum).
 
 - ⏳ #1 — Worked examples for all four contract rule kinds (docs).
 - ⏳ #2 — Waiver approver/timestamp/reason on dashboard run detail.

@@ -1,0 +1,10 @@
+{
+  "fixtures": [
+    {
+      "file": "quest-save.bin",
+      "schema_version": 1,
+      "sha256": "d71a75334ef386586803c55f409fe5f064f10f7b002e26af5742a4a8f031994d",
+      "bytes": 25
+    }
+  ]
+}

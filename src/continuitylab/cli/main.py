@@ -30,6 +30,12 @@ from ..core.errors import (
     ValidationError,
 )
 from ..core.models import ActionSpec, LaunchSpec, Scenario, VersionRef
+from ..recording import (
+    SessionLogError,
+    SessionRecorder,
+    convert_session_to_scenario,
+    read_session_log,
+)
 from ..reports.bundle import export_bundle, inspect_bundle
 from ..reports.generator import write_reports
 from ..services import ProjectServices
@@ -311,6 +317,189 @@ def validate_scenario(files: tuple) -> None:
             click.secho(f"FAIL {path}: {exc}", fg="red")
     if failed:
         sys.exit(2)
+
+
+# ---------------------------------------------------------------------------
+# record / scenario-from-session (ADR 0008, cl-session/1)
+# ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.option("--project", type=click.Path(path_type=Path), default=Path("."),
+              help="ContinuityLab project directory.")
+@click.option("--version", "version_id", required=True,
+              help="Registered version id to record against.")
+@click.option("--fixture", "fixture_id", required=True,
+              help="Museum fixture id loaded before recording.")
+@click.option("--out", "out_path", required=True, type=click.Path(path_type=Path),
+              help="Session log output path (cl-session/1 NDJSON).")
+@click.option("--scenario", "scenario_file", type=click.Path(exists=True, path_type=Path),
+              default=None, help="Execute this scenario's actions during the session.")
+@click.option("--action", "action_ids", multiple=True,
+              help="Semantic action id to execute (repeatable, no params; "
+                   "use --scenario for actions with parameters).")
+@click.option("--keep-workdir", is_flag=True,
+              help="Retain the session working directory (fixture copy, adapter logs).")
+def record(project: Path, version_id: str, fixture_id: str, out_path: Path,
+           scenario_file: Path | None, action_ids: tuple, keep_workdir: bool) -> None:
+    """Record a semantic gameplay session (cl-session/1, ADR 0008).
+
+    Drives the registered adapter for --version with session logging enabled:
+    the adapter logs every execute_action invocation (action id, params,
+    resulting observation hash, step index, timestamp) to --out. Actions come
+    from --scenario (a cl-scenario/1 file) or repeatable --action ids; with
+    neither, an action-less session (metadata + catalog only) is recorded.
+    """
+    services = _load_services(project)
+    try:
+        if services.project.get_version(version_id) is None:
+            _fail(f"unknown version: {version_id} "
+                  f"(continuitylab version list --project {project})")
+        if services.fixtures.get(fixture_id) is None:
+            _fail(f"unknown fixture: {fixture_id} "
+                  f"(continuitylab fixture list --project {project})")
+
+        actions: list[ActionSpec] = []
+        if scenario_file is not None:
+            try:
+                scenario = Scenario.model_validate(_read_json_file(scenario_file))
+            except Exception as exc:
+                _fail(f"invalid scenario {scenario_file}: {exc}")
+                raise
+            actions = list(scenario.actions)
+        elif action_ids:
+            actions = [ActionSpec(action_id=a) for a in action_ids]
+        else:
+            click.secho(
+                "warning: no actions specified; recording an action-less session "
+                "(use --scenario FILE or --action ID)",
+                fg="yellow",
+            )
+
+        recorder = SessionRecorder(project=services.project, fixtures=services.fixtures)
+        result = recorder.record(
+            version_id=version_id,
+            fixture_id=fixture_id,
+            out_path=out_path,
+            actions=actions,
+            keep_workdir=keep_workdir,
+        )
+    except SessionLogError as exc:
+        _fail(str(exc), 3)
+        raise
+    except AdapterError as exc:
+        _fail(str(exc), 3)
+        raise
+    except (ConfigError, FixtureError, ValidationError, SessionError) as exc:
+        _fail(str(exc))
+        raise
+    finally:
+        services.close()
+
+    click.secho(f"session recorded: {result.session_path}", fg="green")
+    click.echo(f"recording id:  {result.recording_id}")
+    click.echo(f"game/version:  {result.game_id} @ {result.version_id} "
+               f"(adapter: {result.adapter_id})")
+    click.echo(f"fixture:       {result.fixture_id}")
+    click.echo(f"actions:       {result.recorded_actions} recorded of "
+               f"{result.requested_actions} requested "
+               f"(catalog: {result.catalog_size} actions)")
+    if result.recorded_actions != result.requested_actions:
+        click.secho(
+            "warning: the adapter did not log every requested action; the "
+            "session log is incomplete (does the adapter support CL_SESSION_LOG?)",
+            fg="yellow",
+        )
+    click.echo(f"convert with:  continuitylab scenario-from-session "
+               f"{result.session_path} --out SCENARIO.json")
+
+
+@cli.command("scenario-from-session")
+@click.argument("session_file", type=click.Path(exists=True, path_type=Path))
+@click.option("--out", "out_path", required=True, type=click.Path(path_type=Path),
+              help="Scenario JSON output path (cl-scenario/1).")
+@click.option("--contract", "--contracts", "contracts", multiple=True,
+              help="Contract reference for the scenario (repeatable).")
+@click.option("--baseline", "baseline_version_id", default=None,
+              help="Baseline version id (default: the session's recorded version).")
+@click.option("--candidate", "candidate_version_id", default=None,
+              help="Candidate version id (default: --baseline).")
+@click.option("--scenario-id", default=None,
+              help="Scenario id (default: derived from the recording id).")
+@click.option("--title", default="", help="Scenario title.")
+@click.option("--project", type=click.Path(path_type=Path), default=None,
+              help="Validate against this project (versions + fixture must exist).")
+def scenario_from_session(session_file: Path, out_path: Path, contracts: tuple,
+                          baseline_version_id: str | None,
+                          candidate_version_id: str | None,
+                          scenario_id: str | None, title: str,
+                          project: Path | None) -> None:
+    """Convert a cl-session/1 session log into a cl-scenario/1 scenario.
+
+    Prints an honest coverage report: actions that map to no catalogued
+    semantic action are reported as uncovered and excluded from the scenario —
+    never silently dropped. A partial scenario is labelled as such.
+    """
+    try:
+        log = read_session_log(session_file)
+    except SessionLogError as exc:
+        _fail(str(exc))
+        raise
+
+    baseline = baseline_version_id or log.meta.version_id
+    candidate = candidate_version_id or baseline
+
+    if project is not None:
+        services = _load_services(project)
+        try:
+            if services.project.get_version(baseline) is None:
+                _fail(f"unknown baseline version: {baseline}")
+            if services.project.get_version(candidate) is None:
+                _fail(f"unknown candidate version: {candidate}")
+            if services.fixtures.get(log.meta.fixture_id) is None:
+                _fail(f"session fixture not found in the project museum: "
+                      f"{log.meta.fixture_id}")
+        finally:
+            services.close()
+
+    try:
+        result = convert_session_to_scenario(
+            log,
+            fixture_id=log.meta.fixture_id,
+            baseline_version_id=baseline,
+            candidate_version_id=candidate,
+            contracts=list(contracts),
+            scenario_id=scenario_id,
+            title=title,
+        )
+    except SessionLogError as exc:
+        _fail(str(exc))
+        raise
+
+    # Boundary validation: the emitted scenario must re-validate as cl-scenario/1.
+    try:
+        Scenario.model_validate(result.scenario.model_dump(by_alias=True))
+    except Exception as exc:
+        _fail(f"converted scenario failed validation: {exc}", 3)
+        raise
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        json.dumps(result.scenario.model_dump(by_alias=True), indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    click.secho(f"scenario written: {out_path} ({result.scenario.scenario_id})",
+                fg="green")
+    click.echo(f"session:   {session_file} ({result.session_recording_id})")
+    click.echo(f"versions:  baseline={baseline} candidate={candidate}")
+    click.echo(result.coverage.format())
+    if result.coverage.uncovered:
+        click.secho(
+            "note: the scenario is partial — uncovered actions were excluded; "
+            "see the coverage report above",
+            fg="yellow",
+        )
 
 
 # ---------------------------------------------------------------------------
