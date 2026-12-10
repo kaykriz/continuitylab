@@ -22,6 +22,12 @@ LIMITATIONS.md created (closes ROADMAP milestone-6 gap).
 | track-game | Echoes of Outpost 7 polish: artwork, audio, quest data, screenshots | running |
 | lead | bench harness (scripts/bench.py), integration, audits, reviews, release prep | in progress |
 
+**Delegation policy (owner, 2026-12-11):** inference-heavy specialists run
+**one at a time** (sequential delegation for implementation and independent
+reviews); parallel execution is reserved for independent tool operations that
+do not compete for inference. The three Phase-2 tracks already running were
+allowed to complete safely rather than be interrupted.
+
 Correctness findings from integration (Phase 2 fixes):
 - `GateRequirement.require_no_regressions` (config.py:39) is defined but not
   consumed by the gate command — accepted-and-ignored config field; wire it
