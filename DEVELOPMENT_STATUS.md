@@ -14,7 +14,7 @@ LIMITATIONS.md created (closes ROADMAP milestone-6 gap).
 | Track | Scope | Status |
 |---|---|---|
 | track-editor | Capability 1: Godot EditorPlugin dock (ADR 0007) | running |
-| track-dashboard | Capability 3 + issue #2: contract builder, waiver editor, paths endpoint (ADR 0009) | running |
+| track-dashboard | Capability 3 + issue #2: contract builder, waiver editor, paths endpoint (ADR 0009) | ✅ integrated; 234 passed |
 | track-recorder | Capability 2: semantic recording cl-session/1 + converter (ADR 0008) | ✅ integrated `12698fd`; 232 passed |
 | track-docs | Issues #1, #3 + onboarding; #4 scaffold for Phase 2 | ✅ integrated `abfd113`; verified |
 | lead | bench harness (scripts/bench.py), Phase 2 planning, integration | in progress |
@@ -25,6 +25,10 @@ Correctness findings from integration (Phase 2 fixes):
   with tests or document+remove (track-docs disclosure).
 - PASS runs can show a first-divergence attribution line (dashboard UX wart;
   documented in BEHAVIOUR_CONTRACTS.md §8.3).
+- Run ordering: `db.list_runs` sorts by `created_at DESC, run_id DESC` with
+  second-granularity timestamps; fast consecutive runs tie-break on random
+  run_id. Dashboard e2e made order-independent; revisit if ordering matters
+  to users (track-dashboard disclosure).
 
 Phase 2 (after Phase 1 lands): capabilities 8, 10 (quick wins), 9 → 7
 (determinism before matrix), 6, 4, 11; dashboard history/matrix/quest views;
@@ -41,7 +45,7 @@ issue #5 stays open as the community-feedback channel. Reconciliation:
 `docs/ISSUE_RESOLUTION_0.1.1.md` (+ addendum).
 
 - ⏳ #1 — Worked examples for all four contract rule kinds (docs).
-- ⏳ #2 — Waiver approver/timestamp/reason on dashboard run detail.
+- ✅ #2 — Waiver approver/timestamp/reason on dashboard run detail: implemented by the v0.2.0 contract-builder track (structured waiver editor + run-detail disclosure); close after v0.2.0 publication.
 - ⏳ #3 — Integration tests for gate behaviour with waived violations.
 - ⏳ #4 — Example project for the waiver approval workflow.
 - ✅ #5 — Standing community-feedback channel (open by design; volunteer

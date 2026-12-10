@@ -1,65 +1,40 @@
-import { useEffect, useRef, useState } from "react";
-import { api, Contract } from "../api";
+import { useState } from "react";
+import { api } from "../api";
 import { useFetch } from "../hooks";
 import { Panel, Loading, ErrorState, EmptyState } from "../components";
-
-const TEMPLATE = {
-  schema: "cl-contract/1",
-  contract_id: "my-contract",
-  title: "My behavioural contract",
-  rules: [
-    {
-      kind: "set_compare",
-      rule_id: "abilities-superset",
-      set_op: "superset",
-      baseline_path: "abilities.unlocked",
-      candidate_path: "abilities.unlocked",
-      severity: "regression",
-    },
-  ],
-  waivers: [],
-};
+import ContractBuilder, { LoadedContract } from "../contract-builder/ContractBuilder";
 
 export default function Contracts() {
   const contracts = useFetch(() => api.contracts(), []);
-  const [text, setText] = useState(JSON.stringify(TEMPLATE, null, 2));
-  const [result, setResult] = useState<{ valid: boolean; error?: string; contract?: Contract } | null>(null);
-  const [validating, setValidating] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const [loaded, setLoaded] = useState<LoadedContract | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const list = contracts.data || [];
 
-  const validate = async (source: string) => {
-    setValidating(true);
-    try {
-      const data = JSON.parse(source);
-      setResult(await api.validateContract(data));
-    } catch (e) {
-      setResult({ valid: false, error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setValidating(false);
-    }
-  };
-
-  // Live validation (debounced) as the user types.
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => validate(text), 500);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
-
   const loadContract = async (id: string) => {
+    setLoadError(null);
     try {
-      // Load the stored contract file so the editor shows the real rules;
+      // Load the stored contract file so the builder shows the real rules;
       // fall back to a template prefill if the file cannot be fetched.
       const stored = await api.getContractFile(id);
-      setText(JSON.stringify(stored, null, 2));
-    } catch {
+      setLoaded({ data: stored, nonce: Date.now() });
+    } catch (e) {
       const entry = list.find((c) => c.contract_id === id);
-      setText(JSON.stringify({ ...TEMPLATE, contract_id: id, title: entry?.title || id }, null, 2));
+      setLoaded({
+        data: {
+          schema: "cl-contract/1",
+          contract_id: id,
+          title: entry?.title || id,
+          description: "",
+          rules: [],
+          waivers: [],
+        },
+        nonce: Date.now(),
+      });
+      setLoadError(
+        `Could not load ${id} (${e instanceof Error ? e.message : String(e)}); ` +
+          "started a blank contract with this id instead."
+      );
     }
   };
 
@@ -68,7 +43,10 @@ export default function Contracts() {
       <header className="page-head">
         <div>
           <h1>Contracts</h1>
-          <div className="muted">Declarative behavioural contracts — validated live, never executed</div>
+          <div className="muted">
+            Declarative behavioural contracts — build them visually, validated live by the
+            strict <code>cl-contract/1</code> schema, never executed
+          </div>
         </div>
       </header>
 
@@ -80,7 +58,8 @@ export default function Contracts() {
             <ErrorState message={contracts.error} />
           ) : list.length === 0 ? (
             <EmptyState>
-              No contracts yet. Contracts live in <code>contracts/</code> as <code>cl-contract/1</code> JSON.
+              No contracts yet. Build one with the editor, or drop a <code>cl-contract/1</code>{" "}
+              JSON file into <code>contracts/</code>.
             </EmptyState>
           ) : (
             <table className="table">
@@ -97,34 +76,14 @@ export default function Contracts() {
               </tbody>
             </table>
           )}
+          <div className="field-hint muted">Select a row to load it into the builder.</div>
         </Panel>
 
-        <Panel
-          title="Contract editor"
-          actions={
-            <button className="btn small" onClick={() => validate(text)} disabled={validating}>
-              {validating ? "Validating…" : "Validate now"}
-            </button>
-          }
-        >
-          <textarea
-            className="code-input"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            spellCheck={false}
-            rows={20}
-          />
-          <div className="validate-result">
-            {result === null ? (
-              <span className="muted">Start typing to validate…</span>
-            ) : result.valid ? (
-              <span className="green">
-                ✓ Valid contract{result.contract ? `: ${result.contract.rules.length} rule(s)` : ""}
-              </span>
-            ) : (
-              <span className="red">✗ {result.error}</span>
-            )}
-          </div>
+        <Panel title="Contract builder">
+          {loadError && (
+            <div className="warn-box" role="alert">{loadError}</div>
+          )}
+          <ContractBuilder onSaved={contracts.reload} loaded={loaded} />
         </Panel>
       </div>
     </div>

@@ -69,7 +69,6 @@ function ValueEditor({
   depth: number;
   label: string;
 }) {
-  const id = useId();
   const type = valueType(value);
   const canNest = depth < MAX_DEPTH;
 

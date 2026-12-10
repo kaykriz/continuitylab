@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../api";
+import { api, WaiverRecord } from "../api";
 import { useFetch } from "../hooks";
 import {
   Panel, VerdictBadge, Loading, ErrorState, JsonView, DiffView,
@@ -11,6 +11,66 @@ function Meta({ label, value }: { label: string; value: React.ReactNode }) {
       <div className="meta-label muted">{label}</div>
       <div className="meta-value">{value}</div>
     </div>
+  );
+}
+
+// Structured waiver audit trail for a waived verdict (issue #2). The record is
+// joined by the API at read time from the current contract file; when it
+// cannot be resolved we say so honestly instead of inventing data — the
+// run-time justification always remains in the persisted verdict details.
+function WaiverDisclosure({
+  waiverId,
+  waiver,
+}: {
+  waiverId: string;
+  waiver: WaiverRecord | null | undefined;
+}) {
+  return (
+    <details className="waiver-details">
+      <summary>
+        waiver: <span className="mono">{waiverId}</span>
+        {waiver ? "" : " (record unavailable)"}
+      </summary>
+      {waiver ? (
+        <dl className="waiver-facts">
+          <div>
+            <dt>Approved by</dt>
+            <dd>{waiver.approved_by}</dd>
+          </div>
+          <div>
+            <dt>Approved on</dt>
+            <dd className="mono">{waiver.date}</dd>
+          </div>
+          <div>
+            <dt>Reason</dt>
+            <dd>{waiver.justification}</dd>
+          </div>
+          <div>
+            <dt>Expires</dt>
+            <dd className="mono">{waiver.expires || "never"}</dd>
+          </div>
+          {waiver.scope && (
+            <div>
+              <dt>Scope</dt>
+              <dd className="mono">
+                {waiver.scope.version_pairs?.length
+                  ? `versions: ${waiver.scope.version_pairs.map((p) => p.join("→")).join(", ")}`
+                  : "versions: all"}
+                {waiver.scope.fixture_tags?.length
+                  ? ` · fixture tags: ${waiver.scope.fixture_tags.join(", ")}`
+                  : ""}
+              </dd>
+            </div>
+          )}
+        </dl>
+      ) : (
+        <div className="muted">
+          The waiver record is not present in the current contract file (it may have been
+          removed or renamed after this run). The run-time justification recorded at
+          evaluation time is shown in the details column above.
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -113,13 +173,21 @@ export default function RunDetail({ runId }: { runId: string }) {
                       <td className="mono">{v.rule_id}</td>
                       <td className="muted">{v.kind}</td>
                       <td><VerdictBadge verdict={v.status === "violated" ? "regression" : v.status === "waived" ? "waived" : v.status === "pass" ? "pass" : "inconclusive"} /></td>
-                      <td className="muted">{v.details.join("; ") || "—"}{v.waiver_id ? ` (waiver: ${v.waiver_id})` : ""}</td>
+                      <td className="muted">
+                        {v.details.join("; ") || "—"}
+                        {v.waiver_id ? (
+                          <WaiverDisclosure waiverId={v.waiver_id} waiver={v.waiver} />
+                        ) : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ))
+        )}
+        {data.waiver_note && (
+          <div className="field-hint muted">{data.waiver_note}</div>
         )}
       </Panel>
 

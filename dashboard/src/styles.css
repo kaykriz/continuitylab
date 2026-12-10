@@ -701,3 +701,400 @@ h3 {
   font-weight: 620;
   margin: 1.1rem 0 0.5rem;
 }
+/* -- contract builder (ADR 0009) ------------------------------------------ */
+
+.contract-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.builder-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.builder-mode {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.builder-game {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.builder-toolbar-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.builder-identity {
+  margin-bottom: 0.2rem;
+}
+
+.builder-rules,
+.builder-waivers {
+  margin-top: 0.4rem;
+}
+
+.rule-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 0.7rem;
+}
+
+.rule-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.rule-card-id {
+  font-size: 0.82rem;
+}
+
+.rule-kind-select {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  margin-left: auto;
+}
+
+.rule-card-body {
+  margin-top: 0.7rem;
+  border-top: 1px dashed var(--border-soft);
+  padding-top: 0.7rem;
+}
+
+.rule-kind-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.rule-kind-fields {
+  margin-top: 0.4rem;
+}
+
+.add-rule {
+  margin: 0.5rem 0 0.9rem;
+}
+
+.add-rule label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+/* pattern editor */
+
+.pattern-editor {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem 0.8rem;
+  margin: 0.6rem 0;
+}
+
+.pattern-editor legend {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 0.3rem;
+}
+
+.pattern-mode-toggle {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+
+.pattern-object,
+.pattern-array {
+  margin-top: 0.3rem;
+}
+
+.pattern-rows {
+  list-style: none;
+  margin: 0.3rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pattern-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pattern-key {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pattern-value {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 220px;
+}
+
+.pattern-value .pattern-object,
+.pattern-value .pattern-array {
+  flex-basis: 100%;
+  border-left: 2px solid var(--border-soft);
+  padding-left: 0.7rem;
+}
+
+.pattern-array-items {
+  list-style: decimal inside;
+  margin: 0.3rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pattern-array-items li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* path combobox */
+
+.path-input {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.path-input-controls {
+  position: relative;
+}
+
+.path-input-controls input {
+  width: 100%;
+}
+
+.path-suggestions {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.path-suggestions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.path-suggestions li.active {
+  background: var(--accent-soft);
+}
+
+.suggestion-path {
+  word-break: break-all;
+}
+
+.suggestion-source {
+  flex-shrink: 0;
+}
+
+/* field feedback */
+
+.field-hint {
+  font-size: 0.76rem;
+  margin-top: 0.15rem;
+}
+
+.field-error {
+  color: var(--red);
+  font-size: 0.8rem;
+  margin-top: 0.25rem;
+}
+
+.field-warn {
+  color: var(--yellow);
+  font-size: 0.8rem;
+  margin-top: 0.25rem;
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.save-result {
+  margin-top: 0.7rem;
+  font-size: 0.85rem;
+}
+
+/* waiver editor */
+
+.waiver-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.waiver-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  padding: 0.7rem 0.8rem;
+}
+
+.waiver-card legend {
+  font-size: 0.82rem;
+  font-weight: 620;
+  padding: 0 0.3rem;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.waiver-scope-toggle {
+  margin: 0.4rem 0;
+  font-size: 0.82rem;
+}
+
+.waiver-scope-toggle label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.waiver-scope {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+
+.waiver-scope fieldset {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem 0.7rem;
+}
+
+.waiver-scope legend {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 0.3rem;
+}
+
+.exclude-skeletons {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem 0.7rem;
+  margin-top: 0.4rem;
+}
+
+.exclude-skeletons legend {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 0.3rem;
+}
+
+/* run detail waiver disclosure (issue #2) */
+
+.waiver-details {
+  margin-top: 0.35rem;
+}
+
+.waiver-details summary {
+  cursor: pointer;
+  color: var(--yellow);
+  font-size: 0.82rem;
+}
+
+.waiver-facts {
+  margin: 0.4rem 0 0.2rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+}
+
+.waiver-facts > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.waiver-facts dt {
+  color: var(--muted);
+  font-weight: 600;
+  min-width: 7.5rem;
+  flex-shrink: 0;
+}
+
+.waiver-facts dd {
+  margin: 0;
+}
+
+/* keyboard focus visibility (a11y) */
+
+.btn:focus-visible,
+.path-suggestions li:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

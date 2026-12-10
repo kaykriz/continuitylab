@@ -9,7 +9,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ProfilePathCandidate } from "../api";
-import PathInput from "./PathInput";
 import RuleForm from "./RuleForms";
 import WaiverEditor from "./WaiverEditor";
 import {
@@ -379,7 +378,7 @@ export default function ContractBuilder({
       )}
 
       {save.status === "saved" && (
-        <div className="validate-result green" role="status">✓ {save.message}</div>
+        <div className="save-result green" role="status">✓ {save.message}</div>
       )}
       {save.status === "error" && (
         <div className="error-box" role="alert">Save failed: {save.message}</div>
@@ -494,10 +493,9 @@ export default function ContractBuilder({
               <label>
                 Add rule
                 <select
-                  defaultValue="set_compare"
+                  value=""
                   aria-label="New rule kind"
                   onChange={(e) => addRule(e.target.value as RuleKind)}
-                  value=""
                 >
                   <option value="" disabled>choose a kind…</option>
                   {RULE_KINDS.map((k) => (
@@ -552,16 +550,16 @@ export default function ContractBuilder({
             </div>
           )}
           <div className="validate-result" aria-live="polite">
+            {validation.status === "idle" && <span className="muted">Start editing to validate…</span>}
+            {validation.status === "validating" && <span className="muted">Validating…</span>}
             {validation.status === "valid" && (
               <span className="green">
                 ✓ Valid contract{validation.ruleCount != null ? `: ${validation.ruleCount} rule(s)` : ""}
               </span>
             )}
-            {validation.status !== "valid" && validation.status !== "idle" && (
+            {validation.status === "invalid" && (
               <span className="red">✗ {validation.error}</span>
             )}
-            {validation.status === "idle" && <span className="muted">Start editing to validate…</span>}
-            {validation.status === "validating" && <span className="muted">Validating…</span>}
           </div>
         </div>
       )}
