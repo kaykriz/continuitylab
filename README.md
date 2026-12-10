@@ -117,8 +117,9 @@ Only Linux has been verified in CI and development. macOS and Windows
 instructions are provided but **untested**; community verification is welcome
 via issues.
 
-See [docs/](docs/) for the adapter protocol, contract format, testing strategy and
-limitations, and [PROJECT_CHARTER.md](PROJECT_CHARTER.md) for scope and acceptance
+See [docs/](docs/) for the adapter protocol, contract format and testing
+strategy, [LIMITATIONS.md](LIMITATIONS.md) for what ContinuityLab does not
+prove, and [PROJECT_CHARTER.md](PROJECT_CHARTER.md) for scope and acceptance
 criteria.
 
 ## Demonstration game
