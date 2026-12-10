@@ -235,11 +235,10 @@ def test_save_contract_encoded_traversal_rejected(client, bad_id):
     assert sorted(p.name for p in contracts_dir.iterdir()) == ["abilities.json"]
     # No stray files anywhere else in the project tree either.
     stray = [
-        p for p in client.project_dir.rglob("*.json")
-        if p.name not in ("abilities.json", "reactor-quest.json", "project.json")
-        and p.parent.name not in ("versions",)
+        p for p in client.project_dir.rglob("*")
+        if p.is_file() and ("evil" in p.name or "dir" in p.name)
     ]
-    assert not [p for p in stray if "evil" in p.name or "dir" in p.name]
+    assert not stray
 
 
 # -- run detail: structured waiver records on waived verdicts (issue #2) -----

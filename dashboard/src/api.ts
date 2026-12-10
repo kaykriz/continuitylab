@@ -42,12 +42,30 @@ export interface ContractRule {
   [key: string]: unknown;
 }
 
+// Structured waiver record (cl-contract/1). The API accepts and returns these
+// as structured data — never as free text (ADR 0009, issue #2).
+export interface WaiverScope {
+  version_pairs?: [string, string][] | null;
+  fixture_tags?: string[] | null;
+}
+
+export interface WaiverRecord {
+  waiver_id: string;
+  rule_id: string;
+  justification: string;
+  approved_by: string;
+  date: string;
+  expires?: string | null;
+  scope?: WaiverScope | null;
+}
+
 export interface Contract {
   schema: string;
   contract_id: string;
   title: string;
+  description?: string;
   rules: ContractRule[];
-  waivers: unknown[];
+  waivers: WaiverRecord[];
 }
 
 export interface ContractListEntry {
@@ -113,6 +131,10 @@ export interface RunRecord {
       details: string[];
       binding: Record<string, unknown> | null;
       waiver_id: string | null;
+      // Structured waiver record joined by the API at read time from the
+      // current contract file (issue #2). Null when the record cannot be
+      // resolved; verdict.details keeps the run-time justification text.
+      waiver?: WaiverRecord | null;
     }[];
   }[];
   first_divergence: Record<string, unknown> | null;
@@ -159,6 +181,26 @@ export interface RunDetailResponse {
   summary: string;
   reproducibility_hash: string;
   record: RunRecord;
+  // Honest source labelling for the waiver records joined into verdicts.
+  waiver_note?: string;
+}
+
+// GET /api/profiles/{game_id}/paths — observation path autocomplete candidates
+// derived from persisted run records (adapter-declared profiles + stored step
+// observations). See src/continuitylab/api/profiles.py for the sourcing notes.
+export interface ProfilePathCandidate {
+  path: string;
+  source: "profile" | "observation";
+  kind: "query" | "query_wildcard" | "set_path" | "path" | "skeleton";
+}
+
+export interface ProfilePathsResponse {
+  game_id: string;
+  versions: string[];
+  runs_examined: number;
+  paths: ProfilePathCandidate[];
+  truncated: boolean;
+  notes: string[];
 }
 
 export interface ExplorationResult {
@@ -247,6 +289,17 @@ export const api = {
       "/api/contracts/validate",
       { method: "POST", body: JSON.stringify({ data }) }
     ),
+  // Persist a validated contract file (dashboard builder). The server runs the
+  // same strict cl-contract/1 schema before writing; invalid input is rejected.
+  saveContract: (contractId: string, data: unknown) =>
+    request<{ saved: string; path: string; contract: Contract }>(
+      `/api/contracts/${encodeURIComponent(contractId)}`,
+      { method: "PUT", body: JSON.stringify({ data }) }
+    ),
+
+  // Observation path autocomplete candidates for a game (ADR 0009).
+  profilesPaths: (gameId: string) =>
+    request<ProfilePathsResponse>(`/api/profiles/${encodeURIComponent(gameId)}/paths`),
 
   scenarios: () => request<ScenarioSummary[]>("/api/scenarios"),
   scenario: (id: string) => request<Scenario>(`/api/scenarios/${encodeURIComponent(id)}`),
