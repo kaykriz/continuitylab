@@ -57,6 +57,56 @@
 - [ ] Sample projects, checksums, GitHub Actions workflows, release gate.
 - [ ] Final acceptance against the charter criteria; owner approval for publication.
 
+## Milestone 8 — v0.2.0-alpha product upgrade
+
+Prioritised per owner direction and the verified prior-art investigations
+(`docs/research/v020-prior-art-core.md`, `docs/research/v020-prior-art-extended.md`;
+audit in `docs/v020-audit.md`). Design decisions: ADRs 0007–0012.
+
+**Prioritised capabilities (owner priority first):**
+
+- [ ] 1. Godot editor integration — thin EditorPlugin dock as HTTP client of
+      the existing API (ADR 0007); webview embed deferred.
+- [ ] 2. Gameplay recording → semantic scenarios — semantic-first session
+      logging (`cl-session/1`) + converter with honest coverage (ADR 0008).
+- [ ] 3. Visual behavioural contract builder — per-rule-kind forms, paths
+      autocomplete endpoint, structured waiver editor (ADR 0009; resolves
+      issue #2).
+- [ ] 8. Compatibility history across game versions — surface the existing
+      `compatibility_history` table/endpoint in the dashboard.
+- [ ] 10. Portable self-contained HTML regression reports — extend
+      `generate_html`; network-blocked e2e verification (ADR 0012).
+- [ ] 9. Non-determinism detection and diagnostics — repeat-observation
+      checks; matrix runs refuse pass/fail on unstable substrate (ADR 0011).
+- [ ] 7. Batch compatibility testing across historical saves — matrix runs
+      with bounded concurrency and honest aggregation (ADR 0011).
+- [ ] 6. Quest dependency and progression visualisation — dashboard graph view
+      from quest/progression observations (React Flow, MIT).
+- [ ] 4. Automatic historical save checkpoints — auto-capture at milestones
+      into the Save Museum.
+- [ ] 11. Regression investigation across Git revisions — docs-first
+      `git bisect run` helper with correlation caveats (ADR 0012).
+- [ ] Deferred: 5. Side-by-side visual regression playback (ADR 0010);
+      revisit after capability 9 verification.
+
+**Supporting work:**
+
+- [ ] Dashboard professional improvements (waiver UI, history/matrix/quest
+      views, report download, accessibility pass).
+- [ ] Echoes of Outpost 7 polish: original/licensed artwork and audio via
+      managed GPU coordination.
+- [ ] Onboarding: quickstart, tutorial updates, editor-plugin guide.
+- [ ] Internal backlog: issues #1 (worked examples), #3 (waived-gate tests),
+      #4 (waiver-workflow example project); job cancellation (LIMITATIONS §5).
+- [ ] Audits: security, dependency, correctness, performance (re-measure the
+      `docs/v020-audit.md` §4 baseline); independent specialist reviews.
+- [ ] Verification: unit/integration/adversarial/security/performance/Godot/
+      browser tests; measured performance deltas recorded honestly.
+
+**Sequencing:** tracks 1–3 in parallel (disjoint write scopes), then quick
+wins 8+10, then 9→7 (determinism before matrix), then 6, 4, 11; game polish
+and docs/examples tracks run alongside under GPU coordination.
+
 ## Explicitly out of scope (for now)
 
 - Automatic game understanding without integration work.
