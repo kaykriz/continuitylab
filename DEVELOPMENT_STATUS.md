@@ -15,9 +15,16 @@ LIMITATIONS.md created (closes ROADMAP milestone-6 gap).
 |---|---|---|
 | track-editor | Capability 1: Godot EditorPlugin dock (ADR 0007) | running |
 | track-dashboard | Capability 3 + issue #2: contract builder, waiver editor, paths endpoint (ADR 0009) | running |
-| track-recorder | Capability 2: semantic recording cl-session/1 + converter (ADR 0008) | running |
-| track-docs | Issues #1, #3 + onboarding; #4 scaffold for Phase 2 | running |
+| track-recorder | Capability 2: semantic recording cl-session/1 + converter (ADR 0008) | ✅ integrated `12698fd`; 232 passed |
+| track-docs | Issues #1, #3 + onboarding; #4 scaffold for Phase 2 | ✅ integrated `abfd113`; verified |
 | lead | bench harness (scripts/bench.py), Phase 2 planning, integration | in progress |
+
+Correctness findings from integration (Phase 2 fixes):
+- `GateRequirement.require_no_regressions` (config.py:39) is defined but not
+  consumed by the gate command — accepted-and-ignored config field; wire it
+  with tests or document+remove (track-docs disclosure).
+- PASS runs can show a first-divergence attribution line (dashboard UX wart;
+  documented in BEHAVIOUR_CONTRACTS.md §8.3).
 
 Phase 2 (after Phase 1 lands): capabilities 8, 10 (quick wins), 9 → 7
 (determinism before matrix), 6, 4, 11; dashboard history/matrix/quest views;
