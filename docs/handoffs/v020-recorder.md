@@ -119,11 +119,11 @@ every `execute_action` invocation), a converter from session log to
 $ .venv/bin/python -m pytest tests/unit tests/integration -q
 213 passed, 1 warning in 6.57s
 
-$ CONTINUITYLAB_GODOT_BIN=/home/ry/AI/tools/godot-4.7.2/godot LIBGL_ALWAYS_SOFTWARE=1 \
+$ CONTINUITYLAB_GODOT_BIN=$GODOT_BIN LIBGL_ALWAYS_SOFTWARE=1 \
     .venv/bin/python -m pytest tests/e2e -q
 19 passed, 1 warning in 17.45s
 
-$ CONTINUITYLAB_GODOT_BIN=/home/ry/AI/tools/godot-4.7.2/godot LIBGL_ALWAYS_SOFTWARE=1 \
+$ CONTINUITYLAB_GODOT_BIN=$GODOT_BIN LIBGL_ALWAYS_SOFTWARE=1 \
     .venv/bin/python -m pytest tests/ -q
 232 passed, 1 warning in 25.59s
 ```

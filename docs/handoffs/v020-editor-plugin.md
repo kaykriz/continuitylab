@@ -101,15 +101,15 @@ API changes for the MVP.
 
 ```
 # headless client test (pure mode) — from repo root
-LIBGL_ALWAYS_SOFTWARE=1 /home/ry/AI/tools/godot-4.7.2/godot --headless --script tests/godot/test_editor_client.gd
+LIBGL_ALWAYS_SOFTWARE=1 $GODOT_BIN --headless --script tests/godot/test_editor_client.gd
 PASS: editor client tests — 100 checks   (exit 0)
 
 # e2e (skipped without CONTINUITYLAB_GODOT_BIN; run with it set)
-CONTINUITYLAB_GODOT_BIN=/home/ry/AI/tools/godot-4.7.2/godot .venv/bin/python -m pytest tests/e2e/test_editor_plugin.py -q
+CONTINUITYLAB_GODOT_BIN=$GODOT_BIN .venv/bin/python -m pytest tests/e2e/test_editor_plugin.py -q
 4 passed in 4.03s
 
 # full suite
-CONTINUITYLAB_GODOT_BIN=/home/ry/AI/tools/godot-4.7.2/godot .venv/bin/python -m pytest tests/ -q
+CONTINUITYLAB_GODOT_BIN=$GODOT_BIN .venv/bin/python -m pytest tests/ -q
 232 passed, 1 warning in 23.04s
 ```
 
