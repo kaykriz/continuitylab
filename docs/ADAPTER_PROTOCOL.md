@@ -325,7 +325,7 @@ games may differ but must declare their shape in the profile:
 
 ```json
 {
-  "quests": {"<quest_id>": {"status": "locked|active|completed|failed", "stage": 0}},
+  "quests": {"<quest_id>": {"title": "...", "deps": ["<quest_id>"], "status": "locked|available|active|done"}},
   "inventory": {"items": {"<item_id>": {"count": 0, "tags": ["..."]}}},
   "abilities": {"unlocked": ["<ability_id>", "..."]},
   "world": {"regions": {"<region_id>": {"accessible": true, "discovered": false}}},
@@ -333,6 +333,14 @@ games may differ but must declare their shape in the profile:
   "energy": {"current": 0, "max": 0}
 }
 ```
+
+Quest semantics (v0.2.0): `deps` lists prerequisite quest ids; a quest is
+`available` once all deps are `done`, and the game drives `active`/`done`
+through semantic actions. Legacy saves and immutable fixtures that predate the
+`title`/`deps` fields load unchanged — the reference adapter projects them into
+this shape at observe time (missing fields default: empty title, no deps,
+status mapped from the legacy `stage`/status values). Contracts and scenarios
+should treat quest status as an opaque enum declared by the profile.
 
 ## 7. Conformance checklist (adapter implementers)
 
