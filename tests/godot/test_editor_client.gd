@@ -45,7 +45,7 @@ func _initialize() -> void:
     _test_url_building()
     _test_parsing()
     _test_formatting()
-    _test_editor_boundary()
+    await _test_editor_boundary()
     var mode := _resolve_mode()
     if mode.get("kind") == "live":
         await _run_live_tests(str(mode.get("url", "")))
@@ -371,6 +371,14 @@ func _test_editor_boundary() -> void:
         var dock = dock_script.new()
         _check(dock is Control, "editor_dock.gd instantiates as a Control")
         if dock != null:
+            # Adding to the tree runs _ready(), which builds the whole dock
+            # UI (widgets, HTTPRequest plumbing, poll timer) — this exercises
+            # the UI construction path headlessly.
+            root.add_child(dock)
+            await process_frame
+            _check(dock.get_child_count() > 0,
+                    "dock _ready builds UI children (%d)" % dock.get_child_count())
+            root.remove_child(dock)
             dock.free()
     # plugin.gd extends EditorPlugin: editor-only by design. Godot 4.7
     # registers editor classes at runtime, so the script parses headlessly,
