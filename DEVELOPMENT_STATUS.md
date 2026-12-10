@@ -17,7 +17,10 @@ LIMITATIONS.md created (closes ROADMAP milestone-6 gap).
 | track-dashboard | Capability 3 + issue #2: contract builder, waiver editor, paths endpoint (ADR 0009) | ✅ integrated; 234 passed |
 | track-recorder | Capability 2: semantic recording cl-session/1 + converter (ADR 0008) | ✅ integrated `12698fd`; 232 passed |
 | track-docs | Issues #1, #3 + onboarding; #4 scaffold for Phase 2 | ✅ integrated `abfd113`; verified |
-| lead | bench harness (scripts/bench.py), Phase 2 planning, integration | in progress |
+| track-engine2 | Phase 2: caps 9,7,4,11,10 + cancellation + require_no_regressions fix | running |
+| track-dash2 | Phase 2 views: history, matrix, quest graph, report download, cancel | running |
+| track-game | Echoes of Outpost 7 polish: artwork, audio, quest data, screenshots | running |
+| lead | bench harness (scripts/bench.py), integration, audits, reviews, release prep | in progress |
 
 Correctness findings from integration (Phase 2 fixes):
 - `GateRequirement.require_no_regressions` (config.py:39) is defined but not
