@@ -3,6 +3,27 @@
 **Last updated:** 2026-12-10T21:20+05:30 (v0.1.1-alpha PUBLISHED with owner approval: release https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha with wheel+sdist+SHA256SUMS; CI, Release Gate and mandatory Release Candidate workflows green on revision 13e1257; published wheel hash matches local build; see `docs/handoffs/v0.1.1-release.md`)
 **Updated by:** orchestrator at every verified increment.
 
+## v0.2.0-alpha product upgrade (in progress)
+
+Design committed (`c16d340`): ADRs 0007–0012 + ROADMAP Milestone 8. Audit
+record: `docs/v020-audit.md` (state recovery, issue review, limitations
+inventory, measured performance baseline). Prior art:
+`docs/research/v020-prior-art-core.md`, `docs/research/v020-prior-art-extended.md`.
+LIMITATIONS.md created (closes ROADMAP milestone-6 gap).
+
+| Track | Scope | Status |
+|---|---|---|
+| track-editor | Capability 1: Godot EditorPlugin dock (ADR 0007) | running |
+| track-dashboard | Capability 3 + issue #2: contract builder, waiver editor, paths endpoint (ADR 0009) | running |
+| track-recorder | Capability 2: semantic recording cl-session/1 + converter (ADR 0008) | running |
+| track-docs | Issues #1, #3 + onboarding; #4 scaffold for Phase 2 | running |
+| lead | bench harness (scripts/bench.py), Phase 2 planning, integration | in progress |
+
+Phase 2 (after Phase 1 lands): capabilities 8, 10 (quick wins), 9 → 7
+(determinism before matrix), 6, 4, 11; dashboard history/matrix/quest views;
+game polish (managed GPU); cancellation; #4 finish; audits; reviews; release
+prep. Capability 5 deferred (ADR 0010).
+
 ## Internal maintenance backlog (maintainer-executed)
 
 Per the autonomous-maintenance policy these tasks are executed by maintainer
