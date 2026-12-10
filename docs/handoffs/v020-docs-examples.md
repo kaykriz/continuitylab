@@ -71,8 +71,10 @@ Phase-1 structured waiver API/CLI.
   continuitylab.json, contracts/, scenarios/, fixtures/): issue #4, UNFINISHED.
 - `docs/handoffs/v020-docs-examples.md` — this record.
 
-No commits made (parallel tracks have uncommitted in-progress work; per
-AGENTS.md rules 4/10 integration + commits are the orchestrator's job).
+No commits made by this track (per AGENTS.md rules 4/10 integration + commits
+are the orchestrator's job). The lead integrated all track-docs files in
+commit `fdb0645` (2026-12-11); see the `my-lab/` contamination note under
+Unresolved issues.
 
 ## Technical decisions
 
@@ -130,6 +132,14 @@ itself (steps 0–4, interim path), then restored.
 
 ## Unresolved issues
 
+- **`my-lab/` contamination in commit `fdb0645`** (lead's integration commit):
+  the lead's `git add` swept in `my-lab/continuitylab.json` — a verification
+  artifact I created while executing the ONBOARDING.md commands, then deleted
+  from the working tree (git shows an unstaged deletion). **Fix:** commit the
+  deletion (`git add -A` or `git rm my-lab/continuitylab.json`). The file is
+  not referenced by any doc (ONBOARDING.md's `my-lab/` is a user-created
+  example location). All other track-docs files in `fdb0645` match the working
+  tree exactly.
 - **Issue #4 Phase-2 remainder** (by design): waiver approval via structured
   waiver API/CLI once Phase 1 lands (track-dashboard is building it —
   `test_waiver_api.py` exists, contract-save endpoint not wired yet). Then:
