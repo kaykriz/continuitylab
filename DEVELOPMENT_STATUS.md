@@ -17,9 +17,9 @@ LIMITATIONS.md created (closes ROADMAP milestone-6 gap).
 | track-dashboard | Capability 3 + issue #2: contract builder, waiver editor, paths endpoint (ADR 0009) | ✅ integrated; 234 passed |
 | track-recorder | Capability 2: semantic recording cl-session/1 + converter (ADR 0008) | ✅ integrated `12698fd`; 232 passed |
 | track-docs | Issues #1, #3 + onboarding; #4 scaffold for Phase 2 | ✅ integrated `abfd113`; verified |
-| track-engine2 | Phase 2: caps 9,7,4,11,10 + cancellation + require_no_regressions fix | running |
-| track-dash2 | Phase 2 views: history, matrix, quest graph, report download, cancel | running |
-| track-game | Echoes of Outpost 7 polish: artwork, audio, quest data, screenshots | running |
+| track-engine2 | Phase 2: caps 9,7,4,11,10 + cancellation + require_no_regressions fix | ✅ integrated `7913058`; 315 passed |
+| track-dash2 | Phase 2 views: history, matrix, quest graph, report download, cancel | ✅ integrated `c8e60d4`; e2e 8 passed |
+| track-game | Echoes of Outpost 7 polish: artwork, audio, quest data, screenshots | CPU scope ✅ `5ad0b7a`; GPU batch in progress |
 | lead | bench harness (scripts/bench.py), integration, audits, reviews, release prep | in progress |
 
 **Delegation policy (owner, 2026-12-11):** inference-heavy specialists run
