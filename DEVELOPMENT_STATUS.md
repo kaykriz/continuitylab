@@ -53,10 +53,10 @@ issues #1–#4 close once fixes are verified and published (v0.2.0-alpha);
 issue #5 stays open as the community-feedback channel. Reconciliation:
 `docs/ISSUE_RESOLUTION_0.1.1.md` (+ addendum).
 
-- ⏳ #1 — Worked examples for all four contract rule kinds (docs).
+- ✅ #1 — Worked examples for all four contract rule kinds: delivered in v0.2.0 (BEHAVIOUR_CONTRACTS.md §8, `abfd113`); close after publication.
 - ✅ #2 — Waiver approver/timestamp/reason on dashboard run detail: implemented by the v0.2.0 contract-builder track (structured waiver editor + run-detail disclosure); close after v0.2.0 publication.
-- ⏳ #3 — Integration tests for gate behaviour with waived violations.
-- ⏳ #4 — Example project for the waiver approval workflow.
+- ✅ #3 — Gate/waiver integration tests: 16 tests in tests/integration/test_gate_waivers.py (`abfd113`); close after publication.
+- ✅ #4 — Waiver-workflow example project: finished and verified end-to-end (`b79d434`); close after publication.
 - ✅ #5 — Standing community-feedback channel (open by design; volunteer
   interest on #2 acknowledged with a voluntary-contribution invitation).
 
