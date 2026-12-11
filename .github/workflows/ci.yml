@@ -6,7 +6,6 @@ on:
     # browser e2e; this job runs them for real so regressions cannot land on main
     # between releases. Not a PR gate (cost), but skip=fail here.
     - cron: "30 3 * * 1"
-  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
