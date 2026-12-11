@@ -185,6 +185,9 @@ disappear", "reachable regions never become unreachable".
 - `justification` (≥ 10 chars), `approved_by` and `date` are mandatory —
   waivers are audit artefacts, shown in every report.
 - `expires`: ISO date; expired waivers are ignored (the violation resurfaces).
+  The expiry date is **inclusive**: a waiver is valid *through* its `expires`
+  date and ignored from the following day (implementation:
+  `contracts/evaluation.py` compares `today > expires`).
 - `scope.version_pairs`: restrict to specific (baseline, candidate) pairs.
 - `scope.fixture_tags`: fixture must carry at least one listed tag.
 - Waived violations produce status `waived` and contract overall `waived_only`;

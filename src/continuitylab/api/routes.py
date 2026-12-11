@@ -923,6 +923,7 @@ def make_bundle(run_id: str) -> dict[str, Any]:
 def download_bundle(run_id: str) -> Any:
     from fastapi.responses import FileResponse
 
+    _validate_id(run_id, "run_id")
     services = _services()
     bundle_path = services.project.data_dir / "exports" / f"{run_id}.bundle.zip"
     if not bundle_path.is_file():
@@ -1052,7 +1053,7 @@ def start_determinism_run(body: DeterminismRequest) -> dict[str, Any]:
 class MatrixRunRequest(StrictModel):
     project: str | None = None
     scenario_id: str
-    fixture_ids: list[str] = Field(min_length=1)
+    fixture_ids: list[str] = Field(min_length=1, max_length=256)
     baseline_version: str
     candidate_version: str
 

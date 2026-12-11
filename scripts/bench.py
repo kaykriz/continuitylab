@@ -76,11 +76,19 @@ def main() -> int:
         results["gate_s"] = _median(args.reps, lambda: _run_cli(
             [cli_bin, "gate", "--project", str(regressed)], REPO))
 
-        # exploration on the demo scenario
+        # exploration on the demo scenario (generate one if the repo checkout
+        # does not ship a demo project — it is gitignored)
         scenario = REPO / "demo-project" / "scenarios" / "demo-quest.json"
+        if not scenario.exists():
+            explore_dir = tmp_path / "explore"
+            _run_cli([cli_bin, "demo", "--dir", str(explore_dir), "--force"], REPO)
+            scenario = explore_dir / "scenarios" / "demo-quest.json"
+            explore_project = explore_dir
+        else:
+            explore_project = REPO / "demo-project"
         if scenario.exists():
             results["explore_s"] = _median(args.reps, lambda: _run_cli(
-                [cli_bin, "explore", "--project", str(REPO / "demo-project"),
+                [cli_bin, "explore", "--project", str(explore_project),
                  "--scenario", str(scenario)], REPO))
         else:
             results["explore_s"] = float("nan")

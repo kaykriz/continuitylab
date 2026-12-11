@@ -163,7 +163,12 @@ def generate_markdown(record: RunRecord, *, project_name: str = "") -> str:
 
 
 def _md_escape(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")
+    # Markdown tables are served as text/plain artefacts (not rendered by the
+    # API), but users paste them into Markdown renderers; escape the characters
+    # that would alter structure or inject formatting. Backslash first.
+    for ch in ("\\", "|", "`", "*", "_", "[", "]"):
+        text = text.replace(ch, "\\" + ch)
+    return text.replace("\n", " ")
 
 
 def generate_html(

@@ -1,6 +1,8 @@
 # DEVELOPMENT_STATUS.md — Live project status
 
-**Last updated:** 2026-12-10T21:20+05:30 (v0.1.1-alpha PUBLISHED with owner approval: release https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha with wheel+sdist+SHA256SUMS; CI, Release Gate and mandatory Release Candidate workflows green on revision 13e1257; published wheel hash matches local build; see `docs/handoffs/v0.1.1-release.md`)
+**Last updated:** 2026-12-11 (v0.2.0-alpha in progress; all Phase-1/2 tracks integrated, full suite 315+ passed; independent review APPROVE WITH COMMENTS, findings being addressed).
+
+Previous record: 2026-12-10T21:20+05:30 (v0.1.1-alpha PUBLISHED with owner approval: release https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha with wheel+sdist+SHA256SUMS; CI, Release Gate and mandatory Release Candidate workflows green on revision 13e1257; published wheel hash matches local build; see `docs/handoffs/v0.1.1-release.md`)
 **Updated by:** orchestrator at every verified increment.
 
 ## v0.2.0-alpha product upgrade (in progress)
@@ -114,7 +116,7 @@ Legend: ✅ verified complete · 🚧 in progress · ⏳ pending · ❓ uncertai
 | Report generation (markdown/JSON/self-contained HTML) | ✅ | reports/generator.py; commit 2225b5b |
 | Reproduction bundle export/inspect/extract | ✅ | reports/bundle.py (zip-slip-safe) |
 | Full CLI (init/version/fixture/validate/run/gate/report/bundle/explore/serve) | ✅ | cli/main.py; stable exit codes; 11 CLI integration tests |
-| Unit + integration tests (mock adapter) | ✅ | **116 tests passing** (commit pending) |
+| Unit + integration tests (mock adapter) | ✅ | **116 tests passing at v0.1.1** (historical; v0.2.0 current: 285 unit+integration) |
 
 ## Milestone 3 — Exploration and minimisation
 
@@ -150,14 +152,14 @@ Legend: ✅ verified complete · 🚧 in progress · ⏳ pending · ❓ uncertai
 | FastAPI routes + jobs + websocket progress | ✅ | api/{app,routes,jobs}.py; thread-safe Database; 11 API integration tests; `serve` CLI |
 | React/TS dashboard views | ✅ | dashboard/ (Vite+React+TS, hash routing, no router dep); views: Overview, Runs, Run detail (regression inspector: metadata, first divergence, contract results, step timeline, minimised reproduction, save/reload), state diff viewer (flattened dot-path side-by-side), Save Museum (list/detail/history/import), Scenarios (list + full detail), Contracts (live-validation editor), Explore (launch + live job progress + results), Versions (add/remove), Settings/diagnostics; built to dashboard/dist, served by `serve` |
 | Accessibility + empty states + error handling | ✅ | empty/loading/error states per view; verdict + job badges; dark professional theme; responsive sidebar |
-| Dashboard e2e verification | ✅ | tests/e2e/test_dashboard.py (skipif no browser): serves a real project, renders all views with live data, asserts no console/page errors; **1 passed**; screenshots verified visually |
+| Dashboard e2e verification | ✅ | tests/e2e/test_dashboard.py (skipif no browser): serves a real project, renders all views with live data, asserts no console/page errors; **8 passed** (v0.2.0: +history, matrix, quest graph, report download, cancel); screenshots verified visually |
 
 ## Milestone 6 — Hardening and verification
 
 | Item | Status | Evidence |
 |---|---|---|
 | Malformed-input / crash-recovery tests | ✅ | tests/integration/test_process_adapter.py (malformed JSON, oversized >16 MiB, crash, hang/timeout, error envelope → typed errors, no hangs); plus existing traversal/zip-slip/oversized-member, fixture tamper/re-import, invalid-contract, execution-error→inconclusive, exploration-timeout tests |
-| Cancellation | ⚠️ documented limitation | jobs run in a bounded ThreadPoolExecutor(max_workers=2) and are short-lived; explicit mid-job cancellation is not implemented (noted in SECURITY.md/limitations) |
+| Cancellation | ✅ v0.2.0 | cooperative cancellation implemented: POST /api/jobs/{id}/cancel (202/409/404), dashboard Cancel control, RLock deadlock fix; cancelled jobs recorded honestly (never a pass); step-boundary granularity documented in LIMITATIONS #5 |
 | Defect-injection verification | ✅ | `continuitylab demo` + minimisation/pipeline tests + Godot e2e all detect injected regressions (v1.1 / mock_regressions) and pass on corrected builds |
 | Playwright browser acceptance | ✅ | tests/e2e/test_dashboard.py renders every view against a live server with real data; asserts 0 console/page errors (skipif no browser); screenshots inspected visually |
 | Security review | ✅ | SECURITY.md trust boundaries; safe import (validate_relative_path/resolve_inside/safe_extract_zip), write-once hashed fixtures, closed contract evaluator (no code execution), 127.0.0.1-only bind |
@@ -167,12 +169,12 @@ Legend: ✅ verified complete · 🚧 in progress · ⏳ pending · ❓ uncertai
 | Item | Status | Evidence |
 |---|---|---|
 | Release candidate + install instructions | ✅ | README quickstart (`pip install -e .`, `continuitylab demo`, `serve`); docs/RELEASE_PROCESS.md; `uv build` produces clean sdist+wheel (no cache/venv/node_modules leakage) |
-| CI workflows + release gate | ✅ | .github/workflows/ci.yml (pytest matrix 3.11–3.13, dashboard build, package build); .github/workflows/release-gate.yml (gate blocks a regressed candidate + detection self-test) |
+| CI workflows + release gate | ✅ | .github/workflows/ci.yml (pytest matrix 3.11–3.14, dashboard build, package build, scheduled e2e job skip=fail); .github/workflows/release-gate.yml (gate blocks a regressed candidate + detection self-test) |
 | Final acceptance vs charter criteria | ✅ local | full suite green (see Test results); public GitHub release deliberately **pending owner approval** (AGENTS.md rule 9) |
 
 ## Known uncertainties
 
-- ✅ Python 3.14 compatibility resolved: full suite (136 tests) passes on 3.14.4.
+- ✅ Python 3.14 compatibility resolved: full suite passes on 3.14.4 (136 tests at v0.1.1; 315+ at v0.2.0).
 - ✅ Playwright resolved: installed in-venv; Chromium cached; dashboard e2e runs and
   passes (skips cleanly where no browser is present).
 - ✅ Godot 4.7.2 headless adapter runtime verified (Milestone 4): stdin/stdout stdio
@@ -182,4 +184,4 @@ Legend: ✅ verified complete · 🚧 in progress · ⏳ pending · ❓ uncertai
   MIT); patent CN122045036A covers cross-version dual-launch regression (pending,
   presentation-layer comparison). ContinuityLab's positioning is documented in §6
   of PRIOR_ART.md as a hedged absence-of-evidence claim.
-- ⚠️ Explicit mid-job cancellation is not implemented (bounded executor; documented).
+- ✅ Mid-job cancellation implemented in v0.2.0 (cooperative, step boundaries; honest cancelled records).

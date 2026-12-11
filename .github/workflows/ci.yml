@@ -1,6 +1,12 @@
 name: CI
 
 on:
+  schedule:
+    # Weekly scheduled e2e (review finding R-04): per-PR CI self-skips Godot and
+    # browser e2e; this job runs them for real so regressions cannot land on main
+    # between releases. Not a PR gate (cost), but skip=fail here.
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -98,3 +104,42 @@ jobs:
           /tmp/sdistenv/bin/continuitylab demo --dir /tmp/sdist-demo --force || code=$?
           test "$code" -eq 1
           /tmp/sdistenv/bin/python -m pytest tests/ -q
+
+  e2e-weekly:
+    name: scheduled e2e (Godot 4.7.2 + playwright, skip=fail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Godot 4.7.2
+        run: |
+          mkdir -p /tmp/godot
+          curl -fsSL -o /tmp/godot/godot.zip \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          cd /tmp/godot
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          /tmp/godot/godot --version | grep -q "^4\.7\.2" || {
+            echo "::error::pinned Godot version mismatch"; exit 1; }
+      - name: Install project and pinned test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install playwright==1.65.3
+          playwright install chromium
+      - name: Materialise game versions
+        run: ./scripts/materialise_versions.sh --force
+      - name: Full e2e suite (must not skip)
+        env:
+          CONTINUITYLAB_GODOT_BIN: /tmp/godot/godot
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          out=$(python -m pytest tests/e2e -q -rs 2>&1) || {
+            echo "$out"; echo "::error::scheduled e2e failed"; exit 1; }
+          echo "$out" | tail -4
+          if echo "$out" | grep -qi "skipped"; then
+            echo "::error::scheduled e2e skipped - mandatory check did not run"; exit 1
+          fi
