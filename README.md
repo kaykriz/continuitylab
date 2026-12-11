@@ -29,18 +29,26 @@ candidate game (v1.1) ──▶  migrate + load save   ──▶  run actions  �
 
 ## See it in action
 
-![Animated demo: dashboard journey — overview, runs, regression inspector, contracts, Save Museum, versions](media/demo.gif)
+![Dashboard journey: overview, regression inspector, contract builder, Save Museum, matrix runs, quest graph, history](media/demo.gif)
 
 | Overview | Regression inspector |
 |---|---|
 | ![Dashboard overview](media/screenshots/overview.png) | ![Regression inspector with first divergence and minimised reproduction](media/screenshots/run-detail.png) |
 
-| Contracts | Save Museum |
+| Contract builder | Save Museum |
 |---|---|
-| ![Contracts editor](media/screenshots/contracts.png) | ![Save Museum](media/screenshots/fixtures.png) |
+| ![Contract builder with per-rule-kind forms and waiver editor](media/screenshots/contracts.png) | ![Save Museum](media/screenshots/fixtures.png) |
 
-Captured from `continuitylab demo` (mock adapter, no Godot required). Alpha UI;
-screenshots and demo are regenerated per release.
+| Matrix runs | Quest graph |
+|---|---|
+| ![Matrix runs with per-cell verdicts and determinism-substrate banner](media/screenshots/matrix.png) | ![Quest dependency graph from recorded observations](media/screenshots/quest-graph.png) |
+
+| Compatibility history |
+|---|
+| ![Compatibility history timeline across versions](media/screenshots/history.png) |
+
+Captured from a live project served by `continuitylab serve` (mock adapter, no
+Godot required). Alpha UI; screenshots and demo are regenerated per release.
 
 ## Why
 
@@ -68,6 +76,21 @@ ContinuityLab investigates the continuation, not just the load.
   live exploration, regression inspector, side-by-side timelines, report export.
 - **CLI + release gate** — scriptable workflows with stable exit codes and a
   GitHub Actions gate that fails a release when contracts are violated.
+- **Godot editor integration** — an EditorPlugin dock that drives the local API
+  from inside the editor (runs, gate, jobs, reports); headless-verified.
+- **Semantic gameplay recording** — record a play session and convert it into a
+  reusable test scenario with honest coverage reporting.
+- **Visual contract builder** — per-rule-kind forms for all four closed rule
+  kinds plus a structured waiver editor (approver, reason, expiry, scope).
+- **Batch compatibility testing** — matrix runs of one scenario across many
+  historical saves and a version pair, with per-cell verdicts.
+- **Non-determinism detection** — repeat-observation probes with unstable-path
+  diagnostics; matrix runs refuse to claim verdicts on an unstable substrate.
+- **Compatibility history** — a timeline of verdicts across game versions.
+- **Portable HTML reports** — self-contained single-file reports with waiver
+  records, matrix summaries and determinism sections.
+- **Regression investigation** — a `git bisect run` helper that locates the
+  first revision where a gate outcome changes (correlation, not causation).
 
 Everything runs locally. No telemetry. No external AI services. No accounts.
 
@@ -134,8 +157,14 @@ locked sectors and versioned saves. Three game versions ship with it — a stabl
 1.0 baseline, a 1.1 candidate containing deliberately documented regressions, and
 a 1.2 corrected build — so every detection claim is reproducible.
 
+| Title screen | Midgame: quest panel, HUD and dialogue |
+|---|---|
+| ![Outpost 7 title screen](docs/media/game-title.png) | ![Outpost 7 midgame with quest states](docs/media/game-midgame.png) |
+
 The game and its `cl_protocol:1` reference adapter live in [game/](game/) with
-version snapshots in `game/history/`. Materialise the builds and run the real-game
+version snapshots in `game/history/`. Original generated artwork, music and SFX
+ship with it (provenance in [docs/GAME_ASSETS.md](docs/GAME_ASSETS.md)); more
+screenshots in [docs/media/](docs/media/README.md). Materialise the builds and run the real-game
 end-to-end suite (requires a Godot 4.x binary):
 
 ```bash

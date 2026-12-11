@@ -92,6 +92,18 @@ Launching a game binary executes arbitrary code. ContinuityLab's position:
    paths. Acceptable on loopback; undesirable if the API is rebound to a
    non-loopback interface (RELEASE_AUDIT F-31).
 
+### 4.8 Build-tooling advisory (dev-only exposure)
+
+`npm audit` at the v0.2.0 pin reports GHSA-67mh-4wv8-2f99 (moderate/high chain
+through `esbuild` → `vite` → `@vitejs/plugin-react`): the esbuild **development
+server** may answer requests from any website. Exposure is limited to running
+`vite dev`/`npm run dev` on a non-loopback interface; the default dev server
+binds to localhost, CI and release builds use `vite build` (no dev server), and
+the shipped dashboard artifacts contain no dev-server code. No upstream fixed
+version existed at the pin time ("No fix available"); re-run `npm audit` each
+release and upgrade when a fix lands. Recorded here per the dependency-audit
+policy; not a runtime exposure of the installed package.
+
 ## 5. Reporting vulnerabilities
 
 Please report security issues privately to the project maintainers (see
