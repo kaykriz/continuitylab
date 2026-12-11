@@ -46,7 +46,7 @@ from typing import Any, Callable
 from ..contracts.evaluation import EvaluationContext, evaluate_contract
 from ..contracts.schema import ContractFile
 from ..core.canonical import canonicalize, state_hash
-from ..core.errors import AdapterError, SessionError
+from ..core.errors import AdapterError, CancelledError, SessionError
 from ..core.models import ActionSpec, ExplorationLimits, Scenario, utc_now_iso
 from ..core.session import RunOrchestrator, SessionPair, _emit
 
@@ -175,6 +175,7 @@ class BoundedExplorer:
         *,
         run_id: str,
         keep_workdir: bool = False,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> ExplorationResult:
         limits = scenario.exploration or ExplorationLimits()
         started = time.monotonic()
@@ -204,7 +205,16 @@ class BoundedExplorer:
             return result
 
         try:
-            self._traverse(pair, scenario, contracts, limits, deadline, result)
+            self._traverse(pair, scenario, contracts, limits, deadline, result,
+                           cancel_check=cancel_check)
+        except CancelledError:
+            # Cooperative cancellation: never presented as a failed exploration.
+            if pair is not None:
+                pair.baseline.close()
+                pair.candidate.close()
+            if not keep_workdir:
+                shutil.rmtree(session_root, ignore_errors=True)
+            raise
         except (SessionError, AdapterError) as exc:
             result.outcome = FAILED
             result.error = str(exc)
@@ -234,6 +244,8 @@ class BoundedExplorer:
         limits: ExplorationLimits,
         deadline: float,
         result: ExplorationResult,
+        *,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> None:
         catalog = self._action_catalog(pair.candidate)
         if not catalog:
@@ -256,6 +268,8 @@ class BoundedExplorer:
         states_explored = 0
 
         while frontier:
+            if cancel_check is not None and cancel_check():
+                raise CancelledError("exploration cancelled at frontier boundary")
             if time.monotonic() > deadline:
                 result.outcome = PARTIAL_TIMEOUT
                 break

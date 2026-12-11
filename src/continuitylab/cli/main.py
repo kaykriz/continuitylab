@@ -22,6 +22,8 @@ from ..config import Project
 from ..contracts.schema import load_contract_file, resolve_contract_ref
 from ..core.errors import (
     AdapterError,
+    CancelledError,
+    CheckpointError,
     ConfigError,
     ContinuityLabError,
     FixtureError,
@@ -37,7 +39,7 @@ from ..recording import (
     read_session_log,
 )
 from ..reports.bundle import export_bundle, inspect_bundle
-from ..reports.generator import write_reports
+from ..reports.generator import generate_html, write_reports
 from ..services import ProjectServices
 
 VERDICT_EXIT = {
@@ -46,6 +48,7 @@ VERDICT_EXIT = {
     "regression": 1,
     "inconclusive": 4,
     "error": 3,
+    "cancelled": 3,  # a cancelled run is never a pass
 }
 
 VALIDATION_ERRORS = (ConfigError, ValidationError, FixtureError)
@@ -73,6 +76,28 @@ def _read_json_file(path: Path) -> Any:
     except json.JSONDecodeError as exc:
         _fail(f"invalid JSON in {path}: {exc}")
     raise AssertionError("unreachable")
+
+
+def _waiver_index(services: ProjectServices) -> dict[str, dict[str, dict[str, Any]]]:
+    """contract_id → {waiver_id: waiver record dump} from current contract files.
+
+    Read-time join for report generation; invalid files are skipped (the
+    report then says "record unavailable" honestly rather than inventing one).
+    """
+    index: dict[str, dict[str, dict[str, Any]]] = {}
+    contracts_dir = services.project.contracts_dir
+    if not contracts_dir.is_dir():
+        return index
+    for path in sorted(contracts_dir.rglob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            contract = load_contract_file(data)
+        except (ContinuityLabError, OSError, json.JSONDecodeError):
+            continue
+        index[contract.contract_id] = {
+            w.waiver_id: w.model_dump(mode="json") for w in contract.waivers
+        }
+    return index
 
 
 @click.group()
@@ -522,8 +547,13 @@ def scenario_from_session(session_file: Path, out_path: Path, contracts: tuple,
 @click.option("--output", type=click.Path(path_type=Path), default=None,
               help="Report output directory (default: <project>/data/exports/<run_id>).")
 @click.option("--json", "as_json", is_flag=True, help="Emit the run record as JSON on stdout.")
+@click.option("--checkpoint-on-pass", "checkpoint_on_pass", is_flag=True,
+              help="Capture an automatic save checkpoint into the museum when the "
+                   "run passes (verdict pass or waived). Capture failure is warned "
+                   "about and never changes the run's exit code.")
 def run(scenario_file: Path, contract_files: tuple, project: Path, keep_workdir: bool,
-        make_bundle: bool, do_minimise: bool, output: Path | None, as_json: bool) -> None:
+        make_bundle: bool, do_minimise: bool, output: Path | None, as_json: bool,
+        checkpoint_on_pass: bool) -> None:
     """Run a compatibility scenario against baseline and candidate versions."""
     services = _load_services(project)
     try:
@@ -577,6 +607,26 @@ def run(scenario_file: Path, contract_files: tuple, project: Path, keep_workdir:
         record.reproducibility["minimisation"] = mresult.to_dict()
         services.orchestrator._persist(record)  # re-persist with minimisation data
 
+    # Explicit automatic checkpoint on a passing run (capability 4).
+    if checkpoint_on_pass and record.verdict in ("pass", "waived"):
+        from ..checkpoints import CheckpointService
+
+        try:
+            outcome = CheckpointService(services).capture(
+                version_id=record.candidate_version_id,
+                fixture_id=record.fixture_id,
+                trigger="run-pass",
+                run_id=record.run_id,
+            )
+            if not as_json:
+                click.echo(f"checkpoint captured: {outcome['fixture_id']}")
+            if outcome.get("retention_warning"):
+                click.secho(f"warning: {outcome['retention_warning']}",
+                            fg="yellow", err=True)
+        except ContinuityLabError as exc:
+            click.secho(f"warning: checkpoint capture failed: {exc}",
+                        fg="yellow", err=True)
+
     # Reports.
     report_dir = Path(output) if output else services.project.data_dir / "exports" / run_id
     paths = write_reports(record, report_dir, project_name=services.project.config.name)
@@ -614,7 +664,7 @@ def run(scenario_file: Path, contract_files: tuple, project: Path, keep_workdir:
 
 def _print_run_summary(record, paths, bundle_path) -> None:
     colors = {"pass": "green", "waived": "yellow", "regression": "red",
-              "inconclusive": "white", "error": "red"}
+              "inconclusive": "white", "error": "red", "cancelled": "white"}
     click.secho(f"\nverdict: {record.verdict.upper()} — {record.summary}",
                 fg=colors.get(record.verdict, "white"), bold=True)
     if record.first_divergence:
@@ -778,17 +828,21 @@ def gate(project: Path, as_json: bool) -> None:
             record = services.orchestrator.run_scenario(
                 scenario, contracts, run_id=services.new_run_id()
             )
+        except CancelledError:
+            raise  # cooperative cancellation propagates (no CLI cancel source today)
         except (SessionError, AdapterError, ContinuityLabError) as exc:
             results.append({"requirement": requirement.requirement_id, "verdict": "error",
                             "error": str(exc)})
             gate_failed = True
             worst_exit = max(worst_exit, 3)
             continue
-        satisfied = record.verdict in requirement.allowed_verdicts
+        # require_no_regressions=True blocks any regression regardless of
+        # allowed_verdicts; False defers entirely to allowed_verdicts.
+        satisfied = requirement.is_satisfied(record.verdict)
         if not satisfied:
             gate_failed = True
             worst_exit = max(worst_exit, VERDICT_EXIT.get(record.verdict, 3))
-        results.append({
+        entry = {
             "requirement": requirement.requirement_id,
             "description": requirement.description,
             "scenario": scenario.scenario_id,
@@ -796,7 +850,32 @@ def gate(project: Path, as_json: bool) -> None:
             "satisfied": satisfied,
             "run_id": record.run_id,
             "summary": record.summary,
-        })
+        }
+        # Config-driven automatic checkpoint on gate-passing runs (capability 4).
+        # Capture failure is warned about prominently but never flips the gate:
+        # the gate verdict is about compatibility, not checkpoints.
+        ckpt_config = services.project.config.checkpoints
+        if ckpt_config.enabled and ckpt_config.on_pass and satisfied \
+                and record.verdict in ("pass", "waived"):
+            from ..checkpoints import CheckpointService
+
+            try:
+                outcome = CheckpointService(services).capture(
+                    version_id=record.candidate_version_id,
+                    fixture_id=record.fixture_id,
+                    trigger=f"gate:{requirement.requirement_id}",
+                    run_id=record.run_id,
+                )
+                entry["checkpoint"] = {"status": "captured",
+                                       "fixture_id": outcome["fixture_id"]}
+                if outcome.get("retention_warning"):
+                    click.secho(f"warning: {outcome['retention_warning']}",
+                                fg="yellow", err=True)
+            except ContinuityLabError as exc:
+                entry["checkpoint"] = {"status": "failed", "error": str(exc)}
+                click.secho(f"warning: checkpoint capture failed: {exc}",
+                            fg="yellow", err=True)
+        results.append(entry)
     if as_json:
         click.echo(json.dumps({"gate_passed": not gate_failed, "results": results}, indent=2))
     else:
@@ -902,6 +981,271 @@ def _print_exploration_summary(result) -> None:
 
 
 # ---------------------------------------------------------------------------
+# determinism (capability 9)
+# ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.option("--project", type=click.Path(path_type=Path), default=Path("."))
+@click.option("--version", "version_id", required=True, help="Version to probe.")
+@click.option("--fixture", "fixture_id", required=True, help="Save fixture to replay.")
+@click.option("--repeats", default=3, type=click.IntRange(2, 10), show_default=True,
+              help="Number of repeat observations (>= 2).")
+@click.option("--scenario", "scenario_file", default=None,
+              type=click.Path(exists=True, path_type=Path),
+              help="Optional scenario JSON; its action sequence is replayed each repeat.")
+@click.option("--json", "as_json", is_flag=True, help="Emit the result as JSON.")
+def determinism(version_id: str, fixture_id: str, repeats: int, scenario_file: Path | None,
+                project: Path, as_json: bool) -> None:
+    """Check whether one build's observations are reproducible (determinism substrate).
+
+    Replays the fixture (+ optional scenario actions) ``repeats`` times against
+    a single build and compares canonicalised observations per path. Honest
+    diagnostics: unstable paths carry per-repeat value hashes.
+
+    Exit codes: 0 = deterministic, 1 = unstable substrate, 2 = usage error,
+    3 = execution error. A deterministic result establishes reproducibility
+    under the observed conditions — it is not a proof of determinism.
+    """
+    from ..determinism import check_determinism
+
+    services = _load_services(project)
+    if services.project.get_version(version_id) is None:
+        _fail(f"unknown version: {version_id}")
+        raise
+    if services.fixtures.get(fixture_id) is None:
+        _fail(f"unknown fixture: {fixture_id}")
+        raise
+    scenario = None
+    if scenario_file:
+        try:
+            scenario = Scenario.model_validate(_read_json_file(scenario_file))
+        except Exception as exc:
+            _fail(f"invalid scenario {scenario_file}: {exc}")
+            raise
+    try:
+        result = check_determinism(
+            services.orchestrator, version_id=version_id, fixture_id=fixture_id,
+            scenario=scenario, repeats=repeats,
+        )
+    except (SessionError, AdapterError, ContinuityLabError) as exc:
+        _fail(str(exc), 3)
+        raise
+    if as_json:
+        click.echo(json.dumps(result.to_dict(), indent=2))
+    else:
+        verdict_color = {"deterministic": "green", "unstable": "red"}.get(result.verdict, "white")
+        click.secho(f"\ndeterminism: {result.verdict} ({result.repeats} repeats of "
+                    f"{version_id} on {fixture_id})", fg=verdict_color, bold=True)
+        if result.unstable_paths:
+            click.secho(f"unstable observation paths: {len(result.unstable_paths)}"
+                        + (" (report truncated)" if result.truncated else ""), fg="red")
+            for entry in result.unstable_paths[:20]:
+                hashes = ", ".join((h or "∅")[:12] + "…" for h in entry["hashes"])
+                click.echo(f"  {entry['path']}: {hashes}")
+        if result.error:
+            click.echo(f"note: {result.error}")
+    services.close()
+    if result.verdict == "deterministic":
+        sys.exit(0)
+    if result.verdict == "unstable":
+        sys.exit(1)
+    sys.exit(3)
+
+
+# ---------------------------------------------------------------------------
+# matrix (capability 7)
+# ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.option("--project", type=click.Path(path_type=Path), default=Path("."))
+@click.option("--scenario", "scenario_file", required=True,
+              type=click.Path(exists=True, path_type=Path), help="Scenario JSON file.")
+@click.option("--baseline", required=True, help="Baseline version id.")
+@click.option("--candidate", required=True, help="Candidate version id.")
+@click.option("--fixtures", default=None,
+              help="Comma-separated fixture ids to run through the scenario.")
+@click.option("--all-fixtures", is_flag=True,
+              help="Run every fixture in the museum through the scenario.")
+@click.option("--repeats", default=3, type=click.IntRange(2, 10), show_default=True,
+              help="Substrate determinism repeats per version (capability 9).")
+@click.option("--no-substrate-check", is_flag=True,
+              help="Skip the determinism substrate gate (verdicts then carry "
+                   "reduced confidence; not recommended).")
+@click.option("--json", "as_json", is_flag=True, help="Emit the matrix record as JSON.")
+def matrix(scenario_file: Path, baseline: str, candidate: str, fixtures: str | None,
+           all_fixtures: bool, repeats: int, no_substrate_check: bool, project: Path,
+           as_json: bool) -> None:
+    """Run a compatibility matrix: scenario × fixture set × version pair.
+
+    Each cell runs through the existing run orchestration with bounded local
+    concurrency. The determinism substrate is checked on both versions first:
+    an unstable substrate refuses pass/fail (every cell inconclusive).
+    Partial failures are never aggregated away — per-cell errors count as
+    inconclusive and are preserved in the record.
+
+    Aggregate exit codes: 0 = all pass/waived, 1 = any regression (takes
+    precedence), 4 = any inconclusive cell or non-deterministic substrate,
+    2 = usage error, 3 = execution error.
+    """
+    from ..matrix import MatrixRunner, MatrixRunStore, new_matrix_id
+
+    services = _load_services(project)
+    try:
+        scenario = Scenario.model_validate(_read_json_file(scenario_file))
+    except Exception as exc:
+        _fail(f"invalid scenario {scenario_file}: {exc}")
+        raise
+    if services.project.get_version(baseline) is None:
+        _fail(f"unknown baseline version: {baseline}")
+        raise
+    if services.project.get_version(candidate) is None:
+        _fail(f"unknown candidate version: {candidate}")
+        raise
+    if all_fixtures and fixtures:
+        _fail("pass either --fixtures or --all-fixtures, not both")
+        raise
+    if fixtures:
+        fixture_ids = [f.strip() for f in fixtures.split(",") if f.strip()]
+    elif all_fixtures:
+        fixture_ids = [f["fixture_id"] for f in services.fixtures.list()]
+    else:
+        _fail("pass --fixtures F1,F2,... or --all-fixtures")
+        raise
+    if not fixture_ids:
+        _fail("no fixtures selected")
+        raise
+    for fid in fixture_ids:
+        if services.fixtures.get(fid) is None:
+            _fail(f"unknown fixture: {fid}")
+            raise
+    contracts = []
+    try:
+        for ref in scenario.contracts:
+            path = resolve_contract_ref(project / "contracts", ref)
+            if not path.is_file():
+                _fail(f"contract not found: {ref}")
+            contracts.append(load_contract_file(_read_json_file(path)))
+    except ContinuityLabError as exc:
+        _fail(str(exc))
+        raise
+
+    store = MatrixRunStore(services.project.matrix_dir)
+    runner = MatrixRunner(services.orchestrator, concurrency=2, substrate_repeats=repeats)
+    matrix_id = new_matrix_id()
+    try:
+        record = runner.run(
+            scenario=scenario, contracts=contracts, fixture_ids=fixture_ids,
+            baseline_version_id=baseline, candidate_version_id=candidate,
+            matrix_id=matrix_id, store=store,
+            check_substrate=not no_substrate_check,
+        )
+    except CancelledError:
+        _fail("matrix cancelled", 3)
+        raise
+    except SessionError as exc:
+        _fail(str(exc), 3)
+        raise
+    except (AdapterError, ContinuityLabError) as exc:
+        _fail(str(exc), 3)
+        raise
+
+    if as_json:
+        click.echo(json.dumps(record, indent=2))
+    else:
+        summary = record["summary"]
+        substrate = record.get("deterministic_substrate")
+        click.secho(f"\nmatrix {matrix_id}: {record['status']}", bold=True)
+        click.echo(f"scenario: {scenario.scenario_id} | {baseline} → {candidate}")
+        click.echo(f"substrate deterministic: {substrate}")
+        click.echo(f"cells: {len(record['cells'])} | passed: {summary['passed']} | "
+                   f"waived: {summary['waived']} | regressed: {summary['regressed']} | "
+                   f"inconclusive: {summary['inconclusive']}")
+        for cell in record["cells"]:
+            color = {"pass": "green", "waived": "yellow",
+                     "regression": "red"}.get(cell["verdict"], "white")
+            line = f"  {cell['fixture_id']}: {cell['verdict']}"
+            if cell.get("regression_paths"):
+                line += f" (paths: {', '.join(cell['regression_paths'][:5])})"
+            if cell.get("error"):
+                line += f" — {cell['error']}"
+            if cell.get("reason"):
+                line += f" — {cell['reason']}"
+            click.secho(line, fg=color)
+        if record.get("errors"):
+            click.secho(f"cell errors preserved: {len(record['errors'])}", fg="yellow")
+
+    services.close()
+    summary = record["summary"]
+    if summary["regressed"] > 0:
+        sys.exit(1)
+    if record.get("deterministic_substrate") is False or summary["inconclusive"] > 0:
+        sys.exit(4)
+    sys.exit(0)
+
+
+# ---------------------------------------------------------------------------
+# checkpoint (capability 4)
+# ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.option("--project", type=click.Path(path_type=Path), default=Path("."))
+@click.option("--version", "version_id", required=True, help="Version to capture from.")
+@click.option("--fixture", "fixture_id", required=True, help="Source save fixture.")
+@click.option("--trigger", default="manual", help="Provenance trigger label.")
+@click.option("--actions", default=None,
+              help="Comma-separated save action ids (default: checkpoints.actions "
+                   "from continuitylab.json).")
+@click.option("--json", "as_json", is_flag=True, help="Emit the capture outcome as JSON.")
+def checkpoint(version_id: str, fixture_id: str, trigger: str, actions: str | None,
+               project: Path, as_json: bool) -> None:
+    """Capture a save snapshot from a version into the Save Museum.
+
+    The captured fixture is content-addressed (re-capturing identical content
+    under the same version is idempotent) and carries honest provenance:
+    trigger, source version, source fixture, run id, capture time and actions.
+    Fixtures are evidence: nothing is ever deleted automatically.
+
+    Exit codes: 0 = captured, 2 = usage error, 3 = execution error.
+    """
+    from ..checkpoints import CheckpointService
+
+    services = _load_services(project)
+    if services.project.get_version(version_id) is None:
+        _fail(f"unknown version: {version_id}")
+        raise
+    if services.fixtures.get(fixture_id) is None:
+        _fail(f"unknown fixture: {fixture_id}")
+        raise
+    action_list = None
+    if actions:
+        action_list = [a.strip() for a in actions.split(",") if a.strip()]
+    try:
+        outcome = CheckpointService(services).capture(
+            version_id=version_id, fixture_id=fixture_id, trigger=trigger,
+            actions=action_list,
+        )
+    except CheckpointError as exc:
+        _fail(str(exc), 3)
+        raise
+    except (SessionError, AdapterError, ContinuityLabError) as exc:
+        _fail(str(exc), 3)
+        raise
+    if as_json:
+        click.echo(json.dumps({k: v for k, v in outcome.items() if k != "record"},
+                              indent=2, default=str))
+    else:
+        click.secho(f"checkpoint captured: {outcome['fixture_id']} "
+                    f"(sha256 {outcome['sha256'][:12]}…)", fg="green")
+        if outcome.get("retention_warning"):
+            click.secho(f"warning: {outcome['retention_warning']}", fg="yellow")
+    services.close()
+    sys.exit(0)
+
+
+# ---------------------------------------------------------------------------
 # serve
 # ---------------------------------------------------------------------------
 
@@ -943,7 +1287,12 @@ def serve(project: Path, host: str, port: int) -> None:
 @click.option("--format", "fmt", type=click.Choice(["md", "json", "html", "all"]), default="all")
 @click.option("--output", type=click.Path(path_type=Path), default=None)
 @click.option("--project", type=click.Path(path_type=Path), default=Path("."))
-def report(run_id: str, fmt: str, output: Path | None, project: Path) -> None:
+@click.option("--html", "html_out", type=click.Path(path_type=Path), default=None,
+              help="Also write a fully self-contained single-file HTML report to this "
+                   "exact path (embedded CSS/JS, waiver records joined; no external "
+                   "fetches — renders offline and from file://).")
+def report(run_id: str, fmt: str, output: Path | None, project: Path,
+           html_out: Path | None) -> None:
     """Regenerate reports for a stored run."""
     services = _load_services(project)
     stored = services.db.get_run(run_id)
@@ -952,10 +1301,20 @@ def report(run_id: str, fmt: str, output: Path | None, project: Path) -> None:
     from ..core.models import RunRecord
 
     record = RunRecord.model_validate(stored["record"])
+    waiver_index = _waiver_index(services)
     out_dir = Path(output) if output else services.project.data_dir / "exports" / run_id
-    paths = write_reports(record, out_dir, project_name=services.project.config.name)
+    paths = write_reports(record, out_dir, project_name=services.project.config.name,
+                          waiver_records=waiver_index)
     for kind, path in paths.items():
         click.echo(f"{kind}: {path}")
+    if html_out:
+        html_out.parent.mkdir(parents=True, exist_ok=True)
+        html_out.write_text(
+            generate_html(record, project_name=services.project.config.name,
+                          waiver_records=waiver_index),
+            encoding="utf-8",
+        )
+        click.echo(f"html: {html_out}")
     services.close()
 
 

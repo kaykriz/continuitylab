@@ -19,6 +19,7 @@ VERDICT_LABELS = {
     "waived": ("PASS (WAIVED CHANGES)", "#92400e"),
     "inconclusive": ("INCONCLUSIVE", "#6b7280"),
     "error": ("ERROR", "#b91c1c"),
+    "cancelled": ("CANCELLED", "#6b7280"),
 }
 
 STATUS_LABELS = {
@@ -165,7 +166,26 @@ def _md_escape(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def generate_html(record: RunRecord, *, project_name: str = "") -> str:
+def generate_html(
+    record: RunRecord,
+    *,
+    project_name: str = "",
+    waiver_records: dict[str, dict[str, dict[str, Any]]] | None = None,
+    matrix_summary: dict[str, Any] | None = None,
+) -> str:
+    """Self-contained single-file HTML report (capability 10).
+
+    Everything — styles, markup and the small amount of interactivity — is
+    embedded; the document never fetches external resources (no CDNs, no
+    fonts, no images), so it renders identically offline and from ``file://``.
+    Prior art: pytest-html's ``--self-contained-html`` approach (inlining);
+    no code is copied from any AGPL-licensed tool.
+
+    ``waiver_records`` (contract_id → waiver_id → structured waiver dump) and
+    ``matrix_summary`` (matrix record or summary dict) are optional read-time
+    joins supplied by the caller; when absent the report says so honestly
+    rather than inventing records.
+    """
     label, color = VERDICT_LABELS.get(record.verdict, (record.verdict, "#000"))
     parts: list[str] = []
     parts.append("<!DOCTYPE html>")
@@ -189,6 +209,15 @@ def generate_html(record: RunRecord, *, project_name: str = "") -> str:
     .detail { color: #57606a; font-size: 0.85rem; }
     pre { background: #eef0f3; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; }
     footer { margin-top: 40px; font-size: 0.8rem; color: #6b7280; }
+    details { margin: 8px 0; }
+    summary { cursor: pointer; font-weight: 600; }
+    .toolbar { margin: 8px 0 16px; }
+    .toolbar button { font: inherit; font-size: 0.82rem; padding: 4px 12px; margin-right: 8px;
+      border: 1px solid #c3c9d1; border-radius: 6px; background: #fff; cursor: pointer; }
+    .matrix-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 8px 0; }
+    .matrix-cell { border: 1px solid #d7dbe0; border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; }
+    .matrix-cell strong { display: block; font-size: 1.2rem; }
+    .warn { color: #92400e; }
     @media (prefers-color-scheme: dark) {
       body { background: #14161a; color: #e6e8eb; }
       h2 { border-color: #2d3138; }
@@ -196,10 +225,23 @@ def generate_html(record: RunRecord, *, project_name: str = "") -> str:
       pre { background: #1e2126; }
       .meta { color: #aab2bd; }
       .detail { color: #9aa3ae; }
+      .toolbar button { background: #1e2126; border-color: #2d3138; color: #e6e8eb; }
+      .matrix-cell { border-color: #2d3138; }
+    }
+    @media print {
+      .toolbar { display: none; }
+      body { background: #fff; color: #000; }
     }
     """)
     parts.append("</style></head><body><div class=\"wrap\">")
     parts.append(f"<h1>Compatibility report — {esc(record.scenario_id)}</h1>")
+    parts.append(
+        "<div class=\"toolbar\">"
+        "<button type=\"button\" onclick=\"window.print()\">Print</button>"
+        "<button type=\"button\" onclick=\"clToggleAll(true)\">Expand all</button>"
+        "<button type=\"button\" onclick=\"clToggleAll(false)\">Collapse all</button>"
+        "</div>"
+    )
     parts.append(
         f"<div class=\"banner\" style=\"background:{color}\">{esc(label)}</div>"
     )
@@ -304,9 +346,149 @@ def generate_html(record: RunRecord, *, project_name: str = "") -> str:
             f"{esc(minimisation.get('invalid_candidates', 0))}.</p>"
         )
 
+    # Waiver records (read-time join; honest "record unavailable" fallback).
+    waived_ids = [
+        (result.get("contract_id"), v.get("waiver_id"))
+        for result in record.contract_results
+        for v in result.get("verdicts", [])
+        if v.get("waiver_id")
+    ]
+    if waived_ids:
+        parts.append("<h2>Waiver records</h2>")
+        parts.append(
+            "<p class=\"detail\">Structured waiver records are joined from the current "
+            "contract files at report time; the run-time justification always remains in "
+            "the verdict details above.</p>"
+        )
+        for contract_id, waiver_id in waived_ids:
+            waiver = (waiver_records or {}).get(contract_id, {}).get(waiver_id)
+            parts.append("<details><summary>")
+            parts.append(
+                f"<code>{esc(contract_id)}</code> / <code>{esc(waiver_id)}</code>"
+            )
+            parts.append("</summary>")
+            if waiver is None:
+                parts.append(
+                    "<p class=\"warn\">Record unavailable: the waiver was not found in "
+                    "the current contract files (the file may have been edited or removed "
+                    "since the run). The run-time justification is preserved in the "
+                    "verdict details above.</p>"
+                )
+            else:
+                parts.append("<table><tbody>")
+                parts.append(
+                    f"<tr><th>Approved by</th><td>{esc(waiver.get('approved_by', '?'))}</td></tr>"
+                )
+                parts.append(
+                    f"<tr><th>Approval date</th><td>{esc(waiver.get('date', '?'))}</td></tr>"
+                )
+                parts.append(
+                    f"<tr><th>Expires</th><td>{esc(waiver.get('expires') or 'never')}</td></tr>"
+                )
+                parts.append(
+                    f"<tr><th>Rule</th><td><code>{esc(waiver.get('rule_id', '?'))}</code></td></tr>"
+                )
+                parts.append(
+                    f"<tr><th>Justification</th><td>{esc(waiver.get('justification', ''))}</td></tr>"
+                )
+                scope = waiver.get("scope")
+                if scope:
+                    parts.append(
+                        f"<tr><th>Scope</th><td>{esc(json.dumps(scope, sort_keys=True))}</td></tr>"
+                    )
+                parts.append("</tbody></table>")
+            parts.append("</details>")
+
+    # Determinism substrate verdict (capability 9), when recorded on the run.
+    determinism = record.reproducibility.get("determinism")
+    if determinism:
+        det_ok = determinism.get("deterministic")
+        repeats = determinism.get("repeats", "?")
+        parts.append("<h2>Determinism substrate</h2>")
+        parts.append(
+            f"<p>Verdict: <strong>{esc(determinism.get('verdict', '?'))}</strong> "
+            f"({esc(repeats)} repeats of "
+            f"<code>{esc(determinism.get('version_id', '?'))}</code> against fixture "
+            f"<code>{esc(determinism.get('fixture_id', '?'))}</code>).</p>"
+        )
+        if not det_ok:
+            unstable = determinism.get("unstable_paths") or []
+            parts.append(
+                f"<p class=\"warn\">Unstable observation paths: {len(unstable)}"
+                + (" (report truncated)" if determinism.get("truncated") else "")
+                + ".</p>"
+            )
+            if unstable:
+                parts.append(
+                    "<table><thead><tr><th>Path</th><th>Per-repeat hashes</th>"
+                    "</tr></thead><tbody>"
+                )
+                for entry in unstable[:50]:
+                    hashes = ", ".join(
+                        f"<code>{esc((h or '∅')[:12])}…</code>" for h in entry.get("hashes", [])
+                    )
+                    parts.append(
+                        f"<tr><td><code>{esc(entry.get('path', '?'))}</code></td>"
+                        f"<td class=\"detail\">{hashes}</td></tr>"
+                    )
+                parts.append("</tbody></table>")
+            parts.append(
+                "<p class=\"detail\">A non-deterministic substrate means this run's "
+                "verdicts carry reduced confidence; matrix runs refuse pass/fail on "
+                "unstable substrate.</p>"
+            )
+        else:
+            parts.append(
+                "<p class=\"detail\">Repeated observations were byte-identical under "
+                "canonicalisation; this establishes reproducibility under the observed "
+                "conditions, not a proof of determinism.</p>"
+            )
+
+    # Matrix summary (capability 7), when this report is generated for a matrix cell.
+    if matrix_summary:
+        parts.append("<h2>Matrix summary</h2>")
+        summary = matrix_summary.get("summary", matrix_summary)
+        parts.append("<div class=\"matrix-grid\">")
+        for key, label_text in (
+            ("passed", "Passed"), ("waived", "Waived"),
+            ("regressed", "Regressed"), ("inconclusive", "Inconclusive"),
+        ):
+            parts.append(
+                f"<div class=\"matrix-cell\"><strong>{esc(summary.get(key, 0))}</strong>"
+                f"{esc(label_text)}</div>"
+            )
+        parts.append("</div>")
+        if matrix_summary.get("matrix_id"):
+            parts.append(
+                f"<p class=\"detail\">Matrix <code>{esc(matrix_summary['matrix_id'])}</code>"
+                f" — scenario <code>{esc(matrix_summary.get('scenario_id', '?'))}</code>, "
+                f"<code>{esc(matrix_summary.get('baseline_version_id', '?'))}</code> → "
+                f"<code>{esc(matrix_summary.get('candidate_version_id', '?'))}</code>, "
+                f"substrate deterministic: "
+                f"{esc(matrix_summary.get('deterministic_substrate'))}.</p>"
+            )
+        errors = matrix_summary.get("errors") or []
+        if errors:
+            parts.append(
+                "<p class=\"warn\">Cell errors preserved (never aggregated away):</p><ul>"
+            )
+            for err in errors:
+                parts.append(
+                    f"<li><code>{esc(err.get('fixture_id', '?'))}</code>: "
+                    f"{esc(err.get('error', ''))}</li>"
+                )
+            parts.append("</ul>")
+
     parts.append(
         "<footer>Generated by ContinuityLab. Verdicts reflect declared behavioural "
-        "contracts at report time; waived changes were explicitly approved.</footer>"
+        "contracts at report time; waived changes were explicitly approved. "
+        "This report is fully self-contained: no external resources are fetched.</footer>"
+    )
+    parts.append(
+        "<script>"
+        "function clToggleAll(open){document.querySelectorAll('details')"
+        ".forEach(function(d){d.open=open;});}"
+        "</script>"
     )
     parts.append("</div></body></html>")
     return "\n".join(parts)
@@ -321,6 +503,8 @@ def write_reports(
     output_dir: Path,
     *,
     project_name: str = "",
+    waiver_records: dict[str, dict[str, dict[str, Any]]] | None = None,
+    matrix_summary: dict[str, Any] | None = None,
 ) -> dict[str, Path]:
     """Write markdown + json + html reports; returns path mapping."""
     output_dir = Path(output_dir)
@@ -335,5 +519,13 @@ def write_reports(
         json.dumps(generate_json(record, project_name=project_name), indent=2, default=str),
         encoding="utf-8",
     )
-    paths["html"].write_text(generate_html(record, project_name=project_name), encoding="utf-8")
+    paths["html"].write_text(
+        generate_html(
+            record,
+            project_name=project_name,
+            waiver_records=waiver_records,
+            matrix_summary=matrix_summary,
+        ),
+        encoding="utf-8",
+    )
     return paths

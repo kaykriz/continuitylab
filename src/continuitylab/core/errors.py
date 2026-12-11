@@ -78,6 +78,24 @@ class ReportError(ContinuityLabError):
     code = "E_CL_REPORT"
 
 
+class CancelledError(ContinuityLabError):
+    """Raised cooperatively when a job/run is cancelled by request.
+
+    Long-running operations check for cancellation at step boundaries and
+    raise this error; the job executor records the job as ``cancelled`` and
+    run records carry the ``cancelled`` verdict. A cancelled run is never
+    counted as a pass.
+    """
+
+    code = "E_CL_CANCELLED"
+
+
+class CheckpointError(ContinuityLabError):
+    """Automatic save-checkpoint capture failed (capability 4)."""
+
+    code = "E_CL_CHECKPOINT"
+
+
 class GateFailure(ContinuityLabError):
     """Raised when the release compatibility gate fails (exit code 1)."""
 

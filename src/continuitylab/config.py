@@ -37,13 +37,60 @@ class GateRequirement(StrictModel):
     scenario: str
     """Scenario id (from the project's scenarios directory) or scenario file path."""
     require_no_regressions: bool = True
-    allowed_verdicts: list[Literal["pass", "waived"]] = Field(
+    """When True (default), a ``regression`` verdict blocks the requirement
+    regardless of ``allowed_verdicts``. When False, the gate defers entirely to
+    ``allowed_verdicts`` — which may then list ``"regression"`` to tolerate it
+    (an explicit, documented choice; see docs/BEHAVIOUR_CONTRACTS.md §6)."""
+    allowed_verdicts: list[Literal["pass", "waived", "regression", "inconclusive"]] = Field(
         default_factory=lambda: ["pass", "waived"]
     )
+    """Verdicts that satisfy this requirement when ``require_no_regressions``
+    does not block first. The default (``["pass", "waived"]``) preserves the
+    historical gate semantics."""
+
+    def is_satisfied(self, verdict: str) -> bool:
+        """True when ``verdict`` satisfies this requirement.
+
+        ``require_no_regressions=True`` blocks any ``regression`` verdict
+        regardless of ``allowed_verdicts``; ``False`` defers entirely to
+        ``allowed_verdicts``.
+        """
+        if self.require_no_regressions and verdict == "regression":
+            return False
+        return verdict in self.allowed_verdicts
 
 
 class GateConfig(StrictModel):
     requirements: list[GateRequirement] = Field(default_factory=list)
+
+
+class CheckpointsConfig(StrictModel):
+    """Automatic save-checkpoint policy (capability 4, ADR 0011 §checkpoints).
+
+    Captures save snapshots at configured milestones into the Save Museum via
+    the existing safe-import path, with honest provenance metadata. Fixtures
+    are content-addressed: re-capturing identical content under the same
+    version is idempotent (the museum store deduplicates by hash).
+    """
+
+    enabled: bool = False
+    """Master switch. When False, no automatic capture ever happens."""
+    on_pass: bool = True
+    """Capture after a run/gate requirement whose verdict is ``pass`` or
+    ``waived`` (candidate version)."""
+    actions: list[str] = Field(default_factory=lambda: ["save_game"])
+    """Semantic action ids executed before capture (the adapter must return a
+    ``save_path`` for the last successful action; see ADAPTER_PROTOCOL §3.7)."""
+    tags: list[str] = Field(default_factory=lambda: ["auto-checkpoint"])
+    """Tags applied to auto-captured fixtures."""
+    fixture_prefix: str = Field(
+        default="checkpoint", pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,32}$"
+    )
+    """Fixture id prefix: ``<prefix>-<version_id>-<sha256[:12]>``."""
+    max_fixtures: int | None = Field(default=None, ge=1)
+    """Advisory cap: when the museum holds more auto-checkpoint fixtures than
+    this, a warning is emitted. Fixtures are evidence and are never deleted
+    automatically (museum immutability, ADR-0005)."""
 
 
 class ProjectConfig(StrictModel):
@@ -54,6 +101,7 @@ class ProjectConfig(StrictModel):
     tools: ToolConfig = Field(default_factory=ToolConfig)
     versions: list[VersionRef] = Field(default_factory=list)
     gate: GateConfig = Field(default_factory=GateConfig)
+    checkpoints: CheckpointsConfig = Field(default_factory=CheckpointsConfig)
 
     model_config = {"extra": "forbid", "populate_by_name": True}
 
@@ -84,6 +132,8 @@ class Project:
         self.scenarios_dir = self.project_dir / "scenarios"
         self.contracts_dir = self.project_dir / "contracts"
         self.exports_dir = self.data_dir / "exports"
+        self.determinism_dir = self.data_dir / "determinism"
+        self.matrix_dir = self.data_dir / "matrix"
 
     # -- construction ----------------------------------------------------------
 
@@ -173,7 +223,8 @@ class Project:
 
     def ensure_dirs(self) -> None:
         for d in (self.data_dir, self.museum_dir, self.runs_dir, self.sessions_dir,
-                  self.scenarios_dir, self.contracts_dir, self.exports_dir):
+                  self.scenarios_dir, self.contracts_dir, self.exports_dir,
+                  self.determinism_dir, self.matrix_dir):
             d.mkdir(parents=True, exist_ok=True)
 
 

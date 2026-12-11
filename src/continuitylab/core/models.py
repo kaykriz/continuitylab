@@ -221,7 +221,11 @@ class RunRecord(StrictModel):
     candidate_hello: dict[str, Any] | None = None
     contract_results: list[dict[str, Any]] = Field(default_factory=list)
     first_divergence: dict[str, Any] | None = None
-    verdict: Literal["pass", "regression", "waived", "inconclusive", "error"] = "inconclusive"
+    verdict: Literal["pass", "regression", "waived", "inconclusive", "error", "cancelled"] = (
+        "inconclusive"
+    )
+    """Run verdict. ``cancelled`` is recorded when the run was stopped by
+    cooperative cancellation at a step boundary; it is never a pass."""
     summary: str = ""
     reproducibility: dict[str, Any] = Field(default_factory=dict)
 

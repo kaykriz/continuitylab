@@ -305,6 +305,25 @@ class Database:
         )
         return [dict(r) for r in rows]
 
+    def history_for_game(self, game_id: str, limit: int = 500) -> list[dict[str, Any]]:
+        """Compatibility history rows for one game (capability 8).
+
+        ``compatibility_history`` carries no game_id column; the game is
+        resolved through the candidate version (``versions.game_id``). Rows
+        whose candidate version is no longer registered are skipped — their
+        game provenance cannot be established honestly.
+        """
+        rows = self.query(
+            """SELECT h.fixture_id, h.candidate_version_id, h.run_id, h.verdict,
+                      h.created_at
+               FROM compatibility_history h
+               JOIN versions v ON v.version_id = h.candidate_version_id
+               WHERE v.game_id = ?
+               ORDER BY h.created_at DESC, h.rowid DESC LIMIT ?""",
+            (game_id, limit),
+        )
+        return [dict(r) for r in rows]
+
     # -- contracts / scenarios cache ------------------------------------------
 
     def upsert_contract(self, contract_id: str, file_path: str, title: str, rule_count: int,

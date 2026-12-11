@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ..contracts.schema import ContractFile
-from ..core.errors import AdapterError, SessionError
+from ..core.errors import AdapterError, CancelledError, SessionError
 from ..core.models import ActionSpec, Scenario, utc_now_iso
 
 # Predicate outcomes.
@@ -106,7 +106,7 @@ class DdminMinimiser:
 
     # -- predicate ---------------------------------------------------------------
 
-    def _make_predicate(self, scenario: Scenario):
+    def _make_predicate(self, scenario: Scenario, cancel_check=None):
         """Build a fresh-run failure predicate for ``scenario``'s version pair."""
 
         def predicate(seq: list[ActionSpec]) -> str:
@@ -119,8 +119,11 @@ class DdminMinimiser:
             )
             try:
                 record = self.orchestrator.run_scenario(
-                    sub, self.contracts, run_id=run_id, persist=False
+                    sub, self.contracts, run_id=run_id, persist=False,
+                    cancel_check=cancel_check,
                 )
+            except CancelledError:
+                raise
             except (SessionError, AdapterError):
                 return ERROR
             # A reproduced contract regression is a reproducing sequence even
@@ -140,10 +143,11 @@ class DdminMinimiser:
     # -- reduction -----------------------------------------------------------------
 
     def minimise(
-        self, scenario: Scenario, sequence: list[ActionSpec]
+        self, scenario: Scenario, sequence: list[ActionSpec],
+        *, cancel_check=None,
     ) -> MinimisationResult:
         started = utc_now_iso()
-        predicate = self._make_predicate(scenario)
+        predicate = self._make_predicate(scenario, cancel_check=cancel_check)
         current = list(sequence)
         result = MinimisationResult(
             original_sequence=_action_dicts(sequence),
@@ -167,6 +171,8 @@ class DdminMinimiser:
         n = 2
         rounds = 0
         while len(current) >= 2 and rounds < _MAX_ROUNDS:
+            if cancel_check is not None and cancel_check():
+                raise CancelledError("minimisation cancelled at reduction boundary")
             rounds += 1
             chunks = _split(current, n)
             found = False

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from .. import __version__
 from ..config import Project
 from ..contracts.schema import load_contract_file, resolve_contract_ref
 from ..core.errors import (
+    CancelledError,
     ContinuityLabError,
     ContractError,
     FixtureError,
@@ -608,12 +610,14 @@ def start_run(body: RunRequest) -> dict[str, Any]:
     run_id = services.new_run_id()
 
     def _work(job: Job) -> dict[str, Any]:
+        cancel = lambda: jobs.is_cancelled(job)  # noqa: E731 - cooperative cancel check
         record = services.orchestrator.run_scenario(
             scenario,
             contracts,
             run_id=run_id,
             keep_workdir=body.keep_workdir,
             on_event=lambda event, data: jobs.emit(job, event, data),
+            cancel_check=cancel,
         )
         if body.minimise and record.verdict == "regression" and scenario.actions:
             from ..minimisation import DdminMinimiser
@@ -622,7 +626,7 @@ def start_run(body: RunRequest) -> dict[str, Any]:
                 services.orchestrator, contracts, run_id_prefix=f"{run_id}-min",
                 on_event=lambda event, data: jobs.emit(job, event, data),
             )
-            mresult = minimiser.minimise(scenario, scenario.actions)
+            mresult = minimiser.minimise(scenario, scenario.actions, cancel_check=cancel)
             record.reproducibility["minimisation"] = mresult.to_dict()
             services.orchestrator._persist(record)
         return record.model_dump(mode="json")
@@ -642,6 +646,34 @@ def get_job(job_id: str, include_events: bool = False) -> dict[str, Any]:
     if job is None:
         raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     return job.to_dict(include_events=include_events)
+
+
+@router.post("/jobs/{job_id}/cancel", status_code=202)
+def cancel_job(job_id: str) -> dict[str, Any]:
+    """Request cooperative cancellation of a job.
+
+    * ``202 {"status": "cancelling"}`` — running job; it stops at its next
+      step boundary (run scenarios check between actions, matrix runs between
+      cells) and the job reaches the ``cancelled`` status.
+    * ``202 {"status": "cancelled"}`` — queued job that had not started; it
+      is cancelled immediately and never runs.
+    * ``409`` — the job already reached a terminal status.
+    * ``404`` — unknown job id.
+
+    A cancelled job is recorded honestly: its status is ``cancelled`` and any
+    persisted run carries the ``cancelled`` verdict, never a pass.
+    """
+    jobs = _jobs()
+    outcome = jobs.request_cancel(job_id)
+    if outcome is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if outcome == "finished":
+        job = jobs.get(job_id)
+        raise HTTPException(status_code=409, detail={
+            "message": f"job already finished ({job.status if job else 'unknown'})",
+            "status": job.status if job else "unknown",
+        })
+    return {"job_id": job_id, "status": outcome}
 
 
 @router.websocket("/ws")
@@ -697,6 +729,7 @@ def start_gate() -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="no gate requirements configured")
 
     def _work(job: Job) -> dict[str, Any]:
+        cancel = lambda: jobs.is_cancelled(job)  # noqa: E731 - cooperative cancel check
         results = []
         gate_failed = False
         for requirement in config.gate.requirements:
@@ -720,8 +753,11 @@ def start_gate() -> dict[str, Any]:
                 record = services.orchestrator.run_scenario(
                     scenario, contracts, run_id=services.new_run_id(),
                     on_event=lambda event, data: jobs.emit(job, event, data),
+                    cancel_check=cancel,
                 )
-                satisfied = record.verdict in requirement.allowed_verdicts
+                # require_no_regressions=True blocks any regression regardless
+                # of allowed_verdicts; False defers entirely to allowed_verdicts.
+                satisfied = requirement.is_satisfied(record.verdict)
                 if not satisfied:
                     gate_failed = True
                 results.append({
@@ -733,6 +769,8 @@ def start_gate() -> dict[str, Any]:
                     "run_id": record.run_id,
                     "summary": record.summary,
                 })
+            except CancelledError:
+                raise  # cooperative cancellation: the job records "cancelled"
             except ContinuityLabError as exc:
                 results.append({"requirement": requirement.requirement_id, "verdict": "error",
                                 "error": str(exc)})
@@ -795,7 +833,8 @@ def start_explore(body: ExploreRequest) -> dict[str, Any]:
             on_event=lambda event, data: jobs.emit(job, event, data),
         )
         result = explorer.explore(
-            scenario, contracts, run_id=run_id, keep_workdir=body.keep_workdir
+            scenario, contracts, run_id=run_id, keep_workdir=body.keep_workdir,
+            cancel_check=lambda: jobs.is_cancelled(job),
         )
         return {"run_id": run_id, **result.to_dict()}
 
@@ -890,3 +929,285 @@ def download_bundle(run_id: str) -> Any:
         raise HTTPException(status_code=404, detail=f"no bundle for run: {run_id}")
     return FileResponse(bundle_path, filename=f"{run_id}.bundle.zip",
                         media_type="application/zip")
+
+
+# ---------------------------------------------------------------------------
+# shared validation helpers (phase 2 endpoints)
+# ---------------------------------------------------------------------------
+
+
+def _validate_id(value: str, field_name: str) -> None:
+    """Reject malformed/traversal ids with 400 before any filesystem access."""
+    if "\x00" in value or not _ID_PATTERN.match(value):
+        raise HTTPException(status_code=400, detail=f"invalid {field_name}: {value!r}")
+
+
+def _check_project_field(project: str | None) -> None:
+    """Validate the optional ``project`` body field against the served project.
+
+    The served app is single-project; a mismatched ``project`` value is a
+    client error (422), never silently ignored.
+    """
+    if project is None:
+        return
+    served = _services().project.config.project_id
+    if project != served:
+        raise HTTPException(status_code=422, detail={
+            "code": "E_CL_PROJECT_MISMATCH",
+            "message": f"project {project!r} does not match the served project {served!r}",
+        })
+
+
+def _resolve_scenario(services: ProjectServices, scenario_id: str) -> Scenario:
+    _validate_id(scenario_id, "scenario_id")
+    for path in _list_scenario_files(services):
+        try:
+            scenario = Scenario.model_validate(_read_json(path))
+            if scenario.scenario_id == scenario_id:
+                return scenario
+        except Exception:
+            continue
+    raise HTTPException(status_code=404, detail=f"unknown scenario: {scenario_id}")
+
+
+def _resolve_scenario_contracts(
+    services: ProjectServices, scenario: Scenario
+) -> list:
+    contracts = []
+    for ref in scenario.contracts:
+        try:
+            cpath = resolve_contract_ref(services.project.contracts_dir, ref)
+        except ContractError as exc:
+            raise _http_error(exc)
+        if not cpath.is_file():
+            raise HTTPException(status_code=404, detail=f"contract not found: {ref}")
+        try:
+            contracts.append(load_contract_file(_read_json(cpath)))
+        except ContinuityLabError as exc:
+            raise _http_error(exc)
+    return contracts
+
+
+# ---------------------------------------------------------------------------
+# determinism substrate (capability 9)
+# ---------------------------------------------------------------------------
+
+
+class DeterminismRequest(StrictModel):
+    project: str | None = None
+    version_id: str
+    fixture_id: str
+    scenario_id: str | None = None
+    repeats: int = Field(default=3, ge=2, le=10)
+
+
+@router.post("/determinism/run", status_code=202)
+def start_determinism_run(body: DeterminismRequest) -> dict[str, Any]:
+    """Submit a determinism substrate check as a job.
+
+    The job result carries the agreed contract shape
+    ``{deterministic, unstable_paths, repeats, verdict}`` plus honest
+    diagnostics (per-repeat hashes, per-repeat action errors, truncation).
+    """
+    services = _services()
+    jobs = _jobs()
+    _check_project_field(body.project)
+    _validate_id(body.version_id, "version_id")
+    _validate_id(body.fixture_id, "fixture_id")
+    if services.project.get_version(body.version_id) is None:
+        raise HTTPException(status_code=404, detail=f"unknown version: {body.version_id}")
+    if services.fixtures.get(body.fixture_id) is None:
+        raise HTTPException(status_code=404, detail=f"unknown fixture: {body.fixture_id}")
+    scenario = None
+    if body.scenario_id:
+        scenario = _resolve_scenario(services, body.scenario_id)
+
+    def _work(job: Job) -> dict[str, Any]:
+        from ..determinism import check_determinism
+
+        result = check_determinism(
+            services.orchestrator,
+            version_id=body.version_id,
+            fixture_id=body.fixture_id,
+            scenario=scenario,
+            repeats=body.repeats,
+            on_event=lambda event, data: jobs.emit(job, event, data),
+            cancel_check=lambda: jobs.is_cancelled(job),
+        )
+        return result.to_dict()
+
+    job = jobs.submit(
+        "determinism", _work,
+        {"version_id": body.version_id, "fixture_id": body.fixture_id,
+         "scenario_id": body.scenario_id, "repeats": body.repeats},
+    )
+    return {"job_id": job.job_id}
+
+
+# ---------------------------------------------------------------------------
+# matrix runs (capability 7)
+# ---------------------------------------------------------------------------
+
+
+class MatrixRunRequest(StrictModel):
+    project: str | None = None
+    scenario_id: str
+    fixture_ids: list[str] = Field(min_length=1)
+    baseline_version: str
+    candidate_version: str
+
+
+def _matrix_store(services: ProjectServices):
+    from ..matrix import MatrixRunStore
+
+    return MatrixRunStore(services.project.matrix_dir)
+
+
+@router.post("/matrix/runs", status_code=202)
+def start_matrix_run(body: MatrixRunRequest) -> dict[str, Any]:
+    """Submit a matrix run (scenario × fixture set × version pair) as a job.
+
+    ``GET /api/matrix/runs/{matrix_id}`` returns the record while it is
+    running and after it finishes:
+    ``{cells: [{fixture_id, verdict, regression_paths?}], summary: {passed,
+    waived, regressed, inconclusive}, deterministic_substrate}``.
+    """
+    services = _services()
+    jobs = _jobs()
+    _check_project_field(body.project)
+    _validate_id(body.baseline_version, "baseline_version")
+    _validate_id(body.candidate_version, "candidate_version")
+    for fid in body.fixture_ids:
+        _validate_id(fid, "fixture_id")
+    if services.project.get_version(body.baseline_version) is None:
+        raise HTTPException(status_code=404,
+                            detail=f"unknown baseline version: {body.baseline_version}")
+    if services.project.get_version(body.candidate_version) is None:
+        raise HTTPException(status_code=404,
+                            detail=f"unknown candidate version: {body.candidate_version}")
+    for fid in body.fixture_ids:
+        if services.fixtures.get(fid) is None:
+            raise HTTPException(status_code=404, detail=f"unknown fixture: {fid}")
+    scenario = _resolve_scenario(services, body.scenario_id)
+    contracts = _resolve_scenario_contracts(services, scenario)
+
+    from ..matrix import new_matrix_id
+
+    matrix_id = new_matrix_id()
+    store = _matrix_store(services)
+    # Bounded local concurrency: reuse the job executor's worker bound
+    # (ADR 0011). Cells run on the matrix runner's own pool — never submitted
+    # back to the job executor, which would deadlock at max_workers=2.
+    concurrency = jobs.max_workers
+
+    def _work(job: Job) -> dict[str, Any]:
+        from ..matrix import MatrixRunner
+
+        runner = MatrixRunner(
+            services.orchestrator,
+            concurrency=concurrency,
+            on_event=lambda event, data: jobs.emit(job, event, data),
+        )
+        return runner.run(
+            scenario=scenario,
+            contracts=contracts,
+            fixture_ids=list(body.fixture_ids),
+            baseline_version_id=body.baseline_version,
+            candidate_version_id=body.candidate_version,
+            matrix_id=matrix_id,
+            store=store,
+            cancel_check=lambda: jobs.is_cancelled(job),
+            job_id=job.job_id,
+        )
+
+    job = jobs.submit(
+        "matrix", _work,
+        {"matrix_id": matrix_id, "scenario_id": body.scenario_id,
+         "fixture_ids": list(body.fixture_ids),
+         "baseline_version": body.baseline_version,
+         "candidate_version": body.candidate_version},
+    )
+    return {"job_id": job.job_id, "matrix_id": matrix_id}
+
+
+@router.get("/matrix/runs")
+def list_matrix_runs(limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+    return _matrix_store(_services()).list(limit=limit)
+
+
+@router.get("/matrix/runs/{matrix_id}")
+def get_matrix_run(matrix_id: str) -> dict[str, Any]:
+    _validate_id(matrix_id, "matrix_id")
+    record = _matrix_store(_services()).get(matrix_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"unknown matrix run: {matrix_id}")
+    return record
+
+
+# ---------------------------------------------------------------------------
+# compatibility history (capability 8)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/history")
+def compatibility_history(game_id: str = Query(..., min_length=1, max_length=64)) -> list[dict[str, Any]]:
+    """Compatibility history for one game, newest first.
+
+    ``game_id`` is required. Rows are joined through the candidate version
+    (``compatibility_history`` carries no game_id column); rows whose
+    candidate version is no longer registered are skipped — their game
+    provenance cannot be established honestly. Unknown game: 404; malformed
+    id: 400.
+    """
+    error = validate_game_id(game_id)
+    if error is not None:
+        raise HTTPException(status_code=400, detail=error)
+    services = _services()
+    known = any(v.game_id == game_id for v in services.list_versions())
+    if not known:
+        raise HTTPException(status_code=404, detail=f"unknown game: {game_id}")
+    return [
+        {
+            "version_id": row["candidate_version_id"],
+            "fixture_id": row["fixture_id"],
+            "verdict": row["verdict"],
+            "run_id": row["run_id"],
+            "created_at": row["created_at"],
+        }
+        for row in services.db.history_for_game(game_id)
+    ]
+
+
+# ---------------------------------------------------------------------------
+# self-contained HTML report (capability 10)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/reports/{run_id}.html")
+def get_self_contained_report(run_id: str) -> Any:
+    """Single-file self-contained HTML report for a run.
+
+    Distinct from ``GET /api/runs/{run_id}/report.html`` (both work): this
+    route joins structured waiver records from the current contract files and
+    renders the determinism substrate verdict when the run recorded one. The
+    document embeds everything — no CDN, no external fetches — so it renders
+    identically offline and from ``file://``.
+    """
+    from fastapi.responses import HTMLResponse
+
+    from ..core.models import RunRecord
+
+    services = _services()
+    _validate_id(run_id, "run_id")
+    stored = services.db.get_run(run_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"unknown run: {run_id}")
+    record = RunRecord.model_validate(stored["record"])
+    waiver_index = _find_waivers_by_contract(services)
+    return HTMLResponse(
+        generate_html(
+            record,
+            project_name=services.project.config.name,
+            waiver_records=waiver_index,
+        )
+    )

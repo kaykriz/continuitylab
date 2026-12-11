@@ -25,7 +25,7 @@ from ..contracts.evaluation import (
 from ..contracts.schema import ContractFile
 from ..core.canonical import canonicalize, state_hash
 from ..core.comparison import diff_observations, find_first_divergence
-from ..core.errors import AdapterError, SessionError
+from ..core.errors import AdapterError, CancelledError, SessionError
 from ..core.models import (
     ActionSpec,
     GameProfile,
@@ -136,10 +136,16 @@ def _default_adapter_factory(version: VersionRef, workdir: Path, project, on_eve
     if version.adapter == "mock":
         from ..adapters.base import MockAdapter
 
+        try:
+            request_delay = float(version.metadata.get("mock_request_delay", "0") or 0)
+        except ValueError:
+            request_delay = 0.0
         return MockAdapter(
             regressions=version.metadata.get("mock_regressions") == "true",
             game_version=version.version_id,
             workdir=workdir,
+            nondeterministic=version.metadata.get("mock_nondeterminism") == "true",
+            request_delay=request_delay,
         )
     command = project.resolve_command(version.launch.command, session_dir=workdir)
     return ProcessAdapter(
@@ -176,6 +182,23 @@ class RunOrchestrator:
             return self._adapter_factory(version, workdir)
         return _default_adapter_factory(version, workdir, self.project)
 
+    def start_single_session(
+        self,
+        version_id: str,
+        workdir: Path,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> GameSession:
+        """Start one session for a single-version probe.
+
+        Used by the determinism substrate (capability 9) and automatic
+        checkpoints (capability 4): both bind one adapter to one version
+        without the baseline/candidate pair.
+        """
+        version = self.project.get_version(version_id)
+        if version is None:
+            raise SessionError(f"unknown version: {version_id}")
+        return self._start_session(version, workdir, None, "probe", on_event)
+
     # -- main pipeline ----------------------------------------------------------
 
     def run_scenario(
@@ -187,7 +210,17 @@ class RunOrchestrator:
         keep_workdir: bool = False,
         persist: bool = True,
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> RunRecord:
+        """Run one compatibility scenario.
+
+        ``cancel_check`` (optional) is polled at step boundaries — before the
+        run starts, between actions, and before the save/reload check and
+        contract evaluation. When it returns True the run stops cooperatively:
+        the record carries the ``cancelled`` verdict (never a pass), is
+        persisted when ``persist`` is set, and :class:`CancelledError` is
+        re-raised for the job executor to record.
+        """
         project = self.project
         fixture = self.fixtures.get(scenario.fixture_id)
         if fixture is None:
@@ -217,6 +250,7 @@ class RunOrchestrator:
         baseline_session: GameSession | None = None
         candidate_session: GameSession | None = None
         try:
+            _check_cancel(cancel_check, run_id, "before start")
             pair = self.bootstrap_pair(scenario, session_root, on_event, record)
             baseline_session = pair.baseline
             candidate_session = pair.candidate
@@ -225,6 +259,7 @@ class RunOrchestrator:
             set_paths = pair.set_paths
             contract_fired_at: dict[int, str] = {}
             for i, action in enumerate(scenario.actions):
+                _check_cancel(cancel_check, run_id, f"before step {i}")
                 step = self._run_step(
                     i, action, baseline_session, candidate_session, set_paths
                 )
@@ -244,6 +279,7 @@ class RunOrchestrator:
 
             # Save/reload consistency check (per version) when requested.
             if scenario.check_save_reload:
+                _check_cancel(cancel_check, run_id, "before save/reload check")
                 record.reproducibility["save_reload"] = self._save_reload_check(
                     baseline_session, candidate_session, set_paths
                 )
@@ -269,6 +305,7 @@ class RunOrchestrator:
                 fixture_tags=list(fixture.get("tags", [])),
                 set_paths=set_paths,
             )
+            _check_cancel(cancel_check, run_id, "before contract evaluation")
             evaluations: list[ContractEvaluation] = []
             # Contract evaluation observations: prefer the final step's
             # observations when the last step completed cleanly on both sides;
@@ -351,6 +388,16 @@ class RunOrchestrator:
                     "created_at": record.created_at,
                 }
             )
+        except CancelledError as exc:
+            # Cooperative cancellation: record honestly and re-raise. A
+            # cancelled run is never counted as a pass.
+            record.verdict = "cancelled"
+            record.summary = f"cancelled by request: {exc}"
+            record.reproducibility["cancelled"] = True
+            record.reproducibility["cancel_reason"] = str(exc)
+            if persist:
+                self._persist(record)
+            raise
         except AdapterError as exc:
             record.verdict = "error"
             record.summary = f"adapter error: {exc}"
@@ -666,3 +713,9 @@ def _emit(callback, event: str, data: dict[str, Any]) -> None:
             callback(event, data)
         except Exception:
             pass
+
+
+def _check_cancel(cancel_check: Callable[[], bool] | None, run_id: str, where: str) -> None:
+    """Raise :class:`CancelledError` when cooperative cancellation is requested."""
+    if cancel_check is not None and cancel_check():
+        raise CancelledError(f"run {run_id} cancelled ({where})")

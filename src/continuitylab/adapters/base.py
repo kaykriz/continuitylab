@@ -187,6 +187,8 @@ class MockAdapter:
         game_version: str = "mock-1.0",
         workdir: Path | None = None,
         session_log: Any = None,
+        nondeterministic: bool = False,
+        request_delay: float = 0.0,
     ) -> None:
         self.game = MockGameState(regressions=regressions)
         self.game_version = game_version
@@ -194,6 +196,17 @@ class MockAdapter:
         self.session_log = session_log
         self._terminated = False
         self.events: list[dict[str, Any]] = []
+        # Test-support knobs (opt-in via version metadata; default behaviour is
+        # unchanged):
+        # * ``nondeterministic``: every ``observe_state`` carries a monotonic
+        #   ``mock_tick`` counter, so repeated observations of the same state
+        #   differ — used to exercise the determinism substrate (capability 9)
+        #   without a game binary.
+        # * ``request_delay``: seconds slept per request — used to make jobs
+        #   slow enough to exercise cooperative cancellation deterministically.
+        self.nondeterministic = nondeterministic
+        self.request_delay = request_delay
+        self._tick = 0
 
     @property
     def log_path(self):
@@ -217,6 +230,10 @@ class MockAdapter:
     def request(self, method: str, params: dict[str, Any] | None = None,
                 timeout: float | None = None) -> Any:
         params = params or {}
+        if self.request_delay > 0:
+            import time
+
+            time.sleep(self.request_delay)
         if method == "health":
             return {"status": "ok", "loaded": self.game.loaded_from is not None}
         if method == "load_save":
@@ -232,9 +249,13 @@ class MockAdapter:
         if method == "enumerate_actions":
             return {"actions": MOCK_PROFILE["actions"]}
         if method == "observe_state":
+            observations = self.game.observe()
+            if self.nondeterministic:
+                self._tick += 1
+                observations["mock_tick"] = self._tick
             return validate_observation_result({
                 "schema": "cl-observation/1",
-                "observations": self.game.observe(),
+                "observations": observations,
             })
         if method == "execute_action":
             action_id = str(params.get("action_id", ""))
