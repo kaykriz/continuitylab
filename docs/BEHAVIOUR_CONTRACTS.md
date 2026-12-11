@@ -742,6 +742,21 @@ error: no gate requirements configured in continuitylab.json
 exit=2
 ```
 
+**Requirement fields.** Each gate requirement accepts:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `requirement_id` | — | Stable identifier used in gate output and reports. |
+| `description` | — | Human-readable purpose of the requirement. |
+| `scenario` | — | Scenario id (relative to the project) the requirement runs. |
+| `allowed_verdicts` | `["pass", "waived"]` | Run verdicts that satisfy the requirement. |
+| `require_no_regressions` | `true` | When `true`, any `regression` verdict blocks the requirement **regardless of `allowed_verdicts`**; when `false`, the gate defers entirely to `allowed_verdicts` (a regression verdict satisfies the requirement only if `"regression"` is explicitly listed). |
+
+`require_no_regressions` exists so a project can state the invariant
+"regressions are never acceptable here" independently of which verdicts the
+requirement tolerates; the default keeps the conservative behaviour. Both
+directions are pinned by `tests/unit/test_gate_semantics.py`.
+
 **Waivers that do not waive.** Verified behaviours (each also covered by
 `tests/integration/test_gate_waivers.py`):
 

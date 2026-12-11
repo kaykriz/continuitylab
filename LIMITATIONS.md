@@ -19,9 +19,12 @@ framing, `docs/v020-audit.md` §3 the audit inventory.
    exit 4 (inconclusive) must be treated as blocking, not as success.
 4. **Minimisation is local.** Reproductions are ddmin-minimised with fresh-run
    validation and labelled "locally minimised; not proven globally shortest".
-5. **Job cancellation is not implemented.** Jobs run in a bounded
-   `ThreadPoolExecutor(max_workers=2)`; a started job runs to completion or
-   timeout. (Tracked in the roadmap for v0.2.0.)
+5. **Job cancellation is cooperative.** Jobs can be cancelled via
+   `POST /api/jobs/{id}/cancel` (202/409/404) and the dashboard; cancellation
+   takes effect at step boundaries, so a started step runs to completion or
+   timeout. Cancelled jobs are recorded honestly (`cancelled`, never counted
+   as pass). Workers remain a bounded `ThreadPoolExecutor(max_workers=2)`;
+   matrix concurrency is bounded the same way and measured, not distributed.
 6. **The localhost API has no authentication.** It assumes a trusted local
    user and binds to 127.0.0.1 only; any rebind beyond loopback is an explicit
    user decision with the consequences in SECURITY.md §4.
@@ -43,6 +46,34 @@ framing, `docs/v020-audit.md` §3 the audit inventory.
     community verification is welcome via issues.
 11. **Headless rendering on GPU-less machines** relies on software GL
     (`LIBGL_ALWAYS_SOFTWARE=1`) for Godot e2e checks.
+
+## v0.2.0-alpha additions
+
+12. **Git-revision investigation correlates, it does not prove.**
+    `scripts/bisect_regression.sh` drives `git bisect run` over materialised
+    version builds using gate exit codes; the located revision is the first
+    revision where the gate outcome changes, not a proven causal change
+    (SZZ-style correlation limits; see `docs/GIT_INVESTIGATION.md` §4).
+13. **Quest graph edges need dependency data.** The dashboard quest view
+    renders dependency edges only when observations carry `deps`; adapters
+    whose quest observations lack `deps` (e.g. the mock adapter) show an
+    honest "no dependency data" note instead of inferred edges.
+14. **Determinism probes cost repeats.** `continuitylab determinism` and the
+    matrix substrate gate multiply observation cost by the repeat count;
+    matrix runs on an unstable substrate report `inconclusive` (exit 4)
+    rather than pretending to a verdict.
+15. **Self-contained HTML reports embed everything.** Reports are single-file
+    with no external fetches; very large runs produce proportionally large
+    files (no streaming or pagination yet).
+16. **Editor plugin GUI load is a manual step.** The dock's client logic is
+    verified headlessly and against a live API in e2e; loading the addon in
+    the Godot editor GUI requires the owner's manual verification step
+    documented in `docs/EDITOR_PLUGIN.md`.
+17. **Waiver records on run detail reflect the current contract file.**
+    Run-time justification always remains in `verdict.details`; historical
+    waiver snapshots would need a schema change and a new ADR.
+18. **Side-by-side visual regression playback is deferred** (capability 5,
+    ADR 0010); semantic first-divergence side-by-side is the interim.
 
 ## Reporting gaps
 
