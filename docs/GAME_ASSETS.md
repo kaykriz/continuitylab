@@ -33,25 +33,34 @@ default font. All panel styling, icons and layout are procedural Godot code
 
 ## Asset inventory
 
-(Filled in as assets are generated; see `docs/handoffs/v020-game-polish.md`
-for live status.)
+All artwork generated 2026-12-11 with the local FLUX pipeline (`generate_image`,
+seed 7, prefix `outpost7_*`); delivered copies Lanczos-downscaled from the
+2048×1152 (backgrounds) / 1536×1536 (portrait) natives. Audio generated the
+same day: theme with ACE-Step 1.5 Turbo (`generate_music`), SFX with Stable
+Audio 3 Medium (`generate_sound_batch`, one GPU lease); lossless FLAC masters
+retained in the workstation ComfyUI output directories, OGG Vorbis (q6)
+delivery copies committed here.
 
-| File | Purpose | Generated | Seed | Notes |
+| File | Purpose | Source job / clip | Native → delivered | Prompt summary |
 |---|---|---|---|---|
-| `game/assets/art/title.png` | Title-screen vista | pending | 7 | 16:9 |
-| `game/assets/art/region_outpost.png` | Outpost region view | pending | 7 | 16:9 |
-| `game/assets/art/region_lab.png` | Lab region view | pending | 7 | 16:9 |
-| `game/assets/art/region_comms_array.png` | Comms array region view | pending | 7 | 16:9 |
-| `game/assets/art/region_med_bay.png` | Medbay region view | pending | 7 | 16:9 |
-| `game/assets/art/region_reactor_core.png` | Reactor core region view | pending | 7 | 16:9 |
-| `game/assets/art/ren_portrait.png` | Engineer Ren dialogue portrait | pending | 7 | bust portrait |
-| `game/assets/audio/theme.ogg` | Ambient outpost theme (loop) | pending | — | from FLAC master |
-| `game/assets/audio/sfx_click.ogg` | UI confirm cue | pending | — | |
-| `game/assets/audio/sfx_quest.ogg` | Quest progression cue | pending | — | |
-| `game/assets/audio/sfx_craft.ogg` | Crafting cue | pending | — | |
-| `game/assets/audio/sfx_scan.ogg` | Scan cue | pending | — | |
-| `game/assets/audio/sfx_travel.ogg` | Travel cue | pending | — | |
-| `game/assets/audio/sfx_error.ogg` | Failure cue | pending | — | |
+| `game/assets/art/title.png` | Title-screen vista | `outpost7_title_00001_.png` | 2048×1152 → 1600×900 | Dusk outpost on alien plain; amber-lit habitats, comms mast, landing pad; two moons + ringed planet; painterly, muted teal/blue-grey + amber |
+| `game/assets/art/region_outpost.png` | Outpost region view | `outpost7_region_outpost_00001_.png` | 2048×1152 → 1600×900 | Courtyard at blue hour: shuttle on amber-ringed pad, crates, floodlights, habitat modules |
+| `game/assets/art/region_lab.png` | Lab region view | `outpost7_region_lab_00001_.png` | 2048×1152 → 1600×900 | Worn lab interior: benches, instruments, disassembled reactor coil, amber task lamps |
+| `game/assets/art/region_comms_array.png` | Comms array region view | `outpost7_region_comms_00001_.png` | 2048×1152 → 1600×900 | Parabolic dish on rocky ridge at dusk, amber maintenance lights, layered haze |
+| `game/assets/art/region_med_bay.png` | Medbay region view | `outpost7_region_medbay_00001_.png` | 2048×1152 → 1600×900 | Calm medbay interior: cots, cabinets, synthesizer counter, teal light + one amber lamp |
+| `game/assets/art/region_reactor_core.png` | Reactor core region view | `outpost7_region_reactor_00001_.png` | 2048×1152 → 1600×900 | Dormant reactor vessel with copper coils, catwalks, amber strips + teal instrument glow |
+| `game/assets/art/ren_portrait.png` | Engineer Ren dialogue portrait | `outpost7_ren_portrait_00001_.png` | 1536×1536 → 512×512 | Bust portrait: weathered woman engineer, grey-streaked hair, blue-grey uniform, amber-trimmed collar |
+| `game/assets/audio/theme.ogg` | Ambient outpost theme (loop) | music job `2b42ca99c08a`, clip `..._1` | 72.0 s FLAC 48 kHz stereo → OGG q6 | Ambient sci-fi theme: synth pads, sub-bass drone, bell fragments, radio static; D minor, 70 BPM, instrumental |
+| `game/assets/audio/sfx_click.ogg` | UI confirm cue | sound job `9ee2ba6a5e39`, clip `_1` | 1.02 s FLAC 44.1 kHz → OGG q6 | Mechanical switch tick + warm sine blip |
+| `game/assets/audio/sfx_quest.ogg` | Quest progression cue | clip `_2` | 2.97 s → OGG q6 | Two-note rising bell chime + pad swell |
+| `game/assets/audio/sfx_craft.ogg` | Crafting cue | clip `_3` | 2.04 s → OGG q6 | Wrench ratchet + clamp snap + steam hiss |
+| `game/assets/audio/sfx_scan.ogg` | Scan cue | clip `_4` | 2.04 s → OGG q6 | Rising filtered sweep + digital shimmer |
+| `game/assets/audio/sfx_travel.ogg` | Travel cue | clip `_5` | 2.04 s → OGG q6 | Airlock whoosh + hydraulic hum |
+| `game/assets/audio/sfx_error.ogg` | Failure cue | clip `_6` | 1.49 s → OGG q6 | Muted double low-tone denial beep |
+
+Licence for every row: **original, generated for this project** by the local
+managed pipelines listed above; released under the project MIT licence. No
+ripped, purchased or third-party-pack assets are used anywhere in `game/`.
 
 ## Art direction
 

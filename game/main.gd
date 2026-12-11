@@ -314,14 +314,26 @@ func _build_title_screen() -> void:
 		fallback.set_anchors_preset(Control.PRESET_FULL_RECT)
 		root.add_child(fallback)
 
-	# Readability scrim under the text column.
-	var scrim := ColorRect.new()
-	scrim.color = Color(0.03, 0.07, 0.12, 0.55)
-	scrim.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	scrim.offset_left = 48
-	scrim.offset_top = -360
-	scrim.offset_right = 640
-	scrim.offset_bottom = 360
+	# Readability scrim: horizontal gradient (dark at the text column, fading to
+	# transparent) so the art stays visible on the right.
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gradient.colors = PackedColorArray([
+		Color(0.03, 0.07, 0.12, 0.78),
+		Color(0.03, 0.07, 0.12, 0.42),
+		Color(0.03, 0.07, 0.12, 0.0),
+	])
+	var scrim_texture := GradientTexture2D.new()
+	scrim_texture.gradient = gradient
+	scrim_texture.width = 128
+	scrim_texture.height = 8
+	scrim_texture.fill_from = Vector2(0.0, 0.5)
+	scrim_texture.fill_to = Vector2(1.0, 0.5)
+	var scrim := TextureRect.new()
+	scrim.texture = scrim_texture
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(scrim)
 
 	var column := VBoxContainer.new()

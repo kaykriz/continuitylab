@@ -26,10 +26,9 @@ LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:0 \
 
 ## Shots
 
-Captured 2026-12-11 from the polished build (pre-artwork pass: region views
-show the styled fallback panels until the generated artwork lands; a re-capture
-follows the GPU window per the lead's sequencing). Each shot was visually
-inspected after capture.
+Captured 2026-12-11 from the polished build **with the generated artwork
+integrated** (region views, title vista and Ren portrait render from
+`game/assets/art/`). Each shot was visually inspected after capture.
 
 | File | Scene | State shown (verified by inspection) |
 |---|---|---|

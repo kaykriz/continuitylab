@@ -31,6 +31,15 @@ the existing scenario/contract tests must stay green.
   (`--screenshot <name> --shot-dir <path>`).
 - [x] `game/project.godot`: 1280×720 window override.
 - [x] `game/RELEASNOTES.md`: operations-polish notes under the 1.2.0 line.
+- [x] Generated artwork + audio produced via managed GPU tools in the lead's
+  GPU window (7 images seed 7; ACE-Step theme 72 s; Stable Audio 6 SFX in one
+  lease), integrated into `game/assets/art|audio/` (Lanczos delivery scales,
+  FLAC→OGG q6), Godot import pass verified.
+- [x] Four screenshots re-captured WITH artwork and inspected
+  (`docs/media/game-{title,midgame,completion,feedback}.png`); gradient-scrim
+  title fix applied and re-verified.
+- [x] `docs/GAME_ASSETS.md` provenance inventory filled (jobs/clips, prompts,
+  sizes, licence).
 - [x] Verified: headless UI smoke (`--quit-after 3`, exit 0, no script errors);
   windowed software-GL screenshot pipeline produces a real 1280×720 PNG
   (`.audit-scratch/game-polish/shots/title.png`, inspected: fallback title
@@ -45,6 +54,10 @@ the existing scenario/contract tests must stay green.
 - `game/main.gd` — UI rewrite + screenshot mode (adapter loop untouched).
 - `game/project.godot` — window size override.
 - `game/RELEASNOTES.md` — polish notes.
+- `game/assets/art/*.png` + `*.png.import`, `game/assets/audio/*.ogg` +
+  `*.ogg.import` — generated artwork/audio + Godot import metadata (new).
+- `docs/GAME_ASSETS.md` — provenance record (new).
+- `docs/media/README.md` + `docs/media/game-*.png` — release media (new).
 - `tests/e2e/test_godot_adapter.py` — minimal shape/vocabulary assertion update.
 
 ## Technical decisions
@@ -120,31 +133,43 @@ track's write scope; reported to lead. Game e2e unaffected (14/14).
 - docs/ADAPTER_PROTOCOL.md §6 still documents the old quest shape
   `{status, stage}` — outside this track's write scope; lead should update it
   when integrating (disclosed).
-- Generated artwork + audio (7 images, music, 6 SFX) are **pending**: every
-  `mcp__creative__generate_image` call fails with "GPU orchestration stopped:
-  Qwen4 is busy" while lead/track-engine2/track-dash2 hold the single
-  inference slot. Lead instructed: HOLD GPU retries; lead will message when a
-  GPU window opens. On that message: generate the batch, integrate into
-  `game/assets/`, re-capture screenshots, fill `docs/GAME_ASSETS.md` inventory.
-- `tests/e2e/test_dashboard.py` two failures are track-dash2's in-flight
-  dashboard edits (reported to lead; not this track's scope).
+- Cosmetic exit-time diagnostics ("ObjectDB instances leaked at exit",
+  "2 resources still in use at exit") appear ONLY when a windowed UI-mode run
+  is force-terminated (`--quit-after`) while audio players are active. Headless,
+  screenshot and e2e paths skip audio entirely and are clean. Not a functional
+  defect; disclosed for completeness.
+- `tests/e2e/test_dashboard.py` two failures observed mid-track were track-dash2's
+  in-flight dashboard edits; after lead integrated engine2/dash2 the full suite
+  is green (295 passed + 20 skipped = 315).
 
 ## Exact next steps
 
-1. (Blocked on lead's GPU-window message) Generate 7 images (title + 5 region
-   views + Ren portrait, seed 7, 16:9 / portrait, shared art direction),
-   1 music theme + 6 SFX via the managed tools; transcode audio FLAC→OGG;
-   copy into `game/assets/art|audio/`.
-2. Re-capture the four screenshots (artwork now present) and re-inspect.
-3. Fill `docs/GAME_ASSETS.md` asset inventory with real seeds/paths/durations.
-4. Re-run game e2e + full suite; finalise this record.
+1. Lead: integrate (commit) game/ + docs/ changes; update ADAPTER_PROTOCOL §6
+   quest-shape documentation; optionally bump game version (kept 1.2.0 here).
+2. Optional future polish (not required by brief): interactive audio settings
+   persistence across sessions; per-quest UI flash on completion.
 
 ## Verified vs unfinished
 
-**Verified:** quest data model (shape, dependency progression, legacy saves,
-save round-trip, 10-action catalog); themed UI + HUD + quest panel +
-progression feedback; screenshot capture pipeline (windowed software GL) and
-four inspected genuine captures; headless UI smoke; game e2e 14/14; full suite
-216 passed at last clean run; adapter protocol behaviour unchanged.
-**Unfinished:** generated artwork/audio integration (GPU window pending per
-lead); screenshot re-capture with artwork; GAME_ASSETS.md inventory fill-in.
+**Verified (2026-12-11):**
+- Quest data model: shape `{title, deps, status}` with locked/available/active/
+  done; dependency-driven availability; legacy saves + immutable fixtures load
+  unchanged; save round-trip stable; 10-action catalog unchanged. Smoke driver
+  28/28; game e2e 14/14.
+- Generated artwork integrated: 7 images (title vista, 5 region views, Ren
+  portrait; FLUX pipeline, seed 7) + theme (ACE-Step) + 6 SFX (Stable Audio),
+  FLAC masters → OGG q6 delivery copies; Godot import pass verified
+  (CompressedTexture2D / AudioStreamOggVorbis load at runtime).
+- Four genuine screenshots in `docs/media/` (title with gradient scrim, midgame,
+  completion, feedback), each inspected with read_image: region art, portrait,
+  quest states, HUD, log feedback all render as described in
+  `docs/media/README.md`.
+- UI polish: palette/typography, HUD, quest panel, dialogue, progression
+  feedback, audio volume/mute (headless skips audio).
+- Tests: game e2e 14/14; full suite 295 passed / 20 skipped (skips = godot-bin
+  e2e, green with env set); windowed UI-mode launch exit 0; headless smoke exit 0.
+- Provenance: `docs/GAME_ASSETS.md` inventory filled (source jobs/clips,
+  prompt summaries, native→delivered sizes, MIT licence).
+
+**Unfinished:** nothing required by the brief remains open in this track.
+Optional polish items listed above are explicitly out of scope.
