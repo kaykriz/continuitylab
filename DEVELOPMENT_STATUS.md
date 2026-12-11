@@ -5,7 +5,19 @@
 Previous record: 2026-12-10T21:20+05:30 (v0.1.1-alpha PUBLISHED with owner approval: release https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha with wheel+sdist+SHA256SUMS; CI, Release Gate and mandatory Release Candidate workflows green on revision 13e1257; published wheel hash matches local build; see `docs/handoffs/v0.1.1-release.md`)
 **Updated by:** orchestrator at every verified increment.
 
-## v0.2.0-alpha product upgrade (in progress)
+## v0.2.0-alpha product upgrade (release-ready, pending owner approval)
+
+Release verification on the exact revision (local, 2026-12-11):
+full suite 318 passed with Godot 4.7.2 + Playwright; mandatory RC checks
+re-run locally (Godot e2e 12 passed no-skip; browser e2e 8 passed no-skip;
+gate outcomes verified: regressed blocks, corrected passes); performance
+re-measured via scripts/bench.py (demo 0.185 s, gate 0.167 s, explore 0.460 s,
+canonicalize 11.15 ms, diff 58.8/62.0 ms — equal or improved vs v0.1.1 audit
+baseline); independent review APPROVE WITH COMMENTS, all findings addressed
+(2bae382); pip-audit clean (dependency set unchanged); wheel + sdist 0.2.0
+built and clean-install verified (288 unit+integration passed against each);
+SHA256SUMS generated. Awaiting owner approval to push, tag v0.2.0-alpha and
+publish the GitHub release; issues #1–#4 close only after publication.
 
 Design committed (`c16d340`): ADRs 0007–0012 + ROADMAP Milestone 8. Audit
 record: `docs/v020-audit.md` (state recovery, issue review, limitations
