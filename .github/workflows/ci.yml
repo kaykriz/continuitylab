@@ -104,6 +104,17 @@ jobs:
           test "$code" -eq 1
           /tmp/sdistenv/bin/python -m pytest tests/ -q
 
+  release-links:
+    name: release link check (public docs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check public docs reference the current release
+        run: python scripts/check_release_links.py
+
   e2e-weekly:
     name: scheduled e2e (Godot 4.7.2 + playwright, skip=fail)
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@
 who want the full journey from install to a gated, waived-aware compatibility
 check — without needing Godot on day one.
 
-**Status:** verified against v0.1.1-alpha tooling on Linux (Python 3.14).
+**Status:** verified against v0.2.0-alpha tooling on Linux (Python 3.14).
 Commands below run **from the repository root of a source checkout** and use
 `.venv/bin/continuitylab`; with a release wheel installed in an activated venv,
 drop the path prefix (`continuitylab …`). The lab project lives at `my-lab/`
@@ -27,7 +27,7 @@ Two options (the README quick start repeats both):
 python -m venv .venv
 source .venv/bin/activate          # Linux / macOS
 # .venv\Scripts\activate           # Windows (PowerShell or CMD)
-pip install https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl
+pip install https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl
 
 # Option B — source checkout (development)
 git clone https://github.com/kaykriz/continuitylab.git

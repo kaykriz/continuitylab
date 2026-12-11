@@ -24,7 +24,7 @@ authoring.
 python -m venv .venv
 source .venv/bin/activate          # Linux / macOS
 # .venv\Scripts\activate           # Windows
-pip install https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl
+pip install https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl
 ```
 
 - A Godot 4.7.x executable available to ContinuityLab via `--godot-bin` or the
@@ -161,7 +161,7 @@ Declare gate requirements in `continuitylab.json` and wire the gate into your
 CI so a regressed candidate fails the build:
 
 ```yaml
-- run: pip install https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl
+- run: pip install https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl
 - run: continuitylab gate --project my-game-lab
 ```
 

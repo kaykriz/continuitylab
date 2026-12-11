@@ -2,6 +2,16 @@
 
 How ContinuityLab is versioned, verified and (with owner approval) published.
 
+## Release-link guard
+
+Before tagging, run `scripts/check_release_links.py`: it asserts every release
+download/tag URL and artifact filename in the public doc set (README,
+CONTRIBUTING, onboarding, tutorials, launch doc, release process, examples)
+references the release being cut. Historical records (CHANGELOG,
+DEVELOPMENT_STATUS, handoffs, ADRs, audit/resolution records) are excluded and
+keep their original references. CI runs the same check on every push/PR, so a
+stale download instruction cannot merge.
+
 ## Versioning
 
 - Semantic versioning `MAJOR.MINOR.PATCH` in `pyproject.toml` and
@@ -53,7 +63,7 @@ contracts are violated:
 
 ```yaml
 # ContinuityLab is not on PyPI; install from the GitHub release asset.
-- run: pip install https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl
+- run: pip install https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl
 - run: continuitylab gate --project path/to/your-project
 ```
 

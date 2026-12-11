@@ -3,12 +3,12 @@
 [![CI](https://github.com/kaykriz/continuitylab/actions/workflows/ci.yml/badge.svg)](https://github.com/kaykriz/continuitylab/actions/workflows/ci.yml)
 [![Release Gate](https://github.com/kaykriz/continuitylab/actions/workflows/release-gate.yml/badge.svg)](https://github.com/kaykriz/continuitylab/actions/workflows/release-gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release v0.1.1-alpha](https://img.shields.io/badge/release-v0.1.1--alpha-orange.svg)](https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha)
+[![Release v0.2.0-alpha](https://img.shields.io/badge/release-v0.2.0--alpha-orange.svg)](https://github.com/kaykriz/continuitylab/releases/tag/v0.2.0-alpha)
 
-**⬇️ [Download v0.1.1-alpha](https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha)** —
-[wheel](https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl) ·
-[sdist](https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1.tar.gz) ·
-[SHA256SUMS](https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/SHA256SUMS.txt)
+**⬇️ [Download v0.2.0-alpha](https://github.com/kaykriz/continuitylab/releases/tag/v0.2.0-alpha)** —
+[wheel](https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl) ·
+[sdist](https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0.tar.gz) ·
+[SHA256SUMS](https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/SHA256SUMS.txt)
 
 **Local-first cross-version gameplay compatibility laboratory.**
 
@@ -105,7 +105,7 @@ Everything runs locally. No telemetry. No external AI services. No accounts.
 python -m venv .venv
 source .venv/bin/activate          # Linux / macOS
 # .venv\Scripts\activate           # Windows (PowerShell or CMD)
-pip install https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl
+pip install https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl
 ```
 
 **Option B — install from a source clone:**
@@ -176,7 +176,7 @@ end-to-end suite (requires a Godot 4.x binary):
 
 ```bash
 # Install the released wheel directly (no local build needed):
-# pip install https://github.com/kaykriz/continuitylab/releases/download/v0.1.1-alpha/continuitylab-0.1.1-py3-none-any.whl
+# pip install https://github.com/kaykriz/continuitylab/releases/download/v0.2.0-alpha/continuitylab-0.2.0-py3-none-any.whl
 
 # Python package (editable install for development)
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
