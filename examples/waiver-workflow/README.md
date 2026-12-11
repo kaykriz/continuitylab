@@ -1,11 +1,7 @@
-# Waiver Workflow Example — **UNFINISHED (scaffold only)**
+# Waiver Workflow Example
 
-> **⚠️ UNFINISHED — this example is prepared but NOT complete.**
-> The waiver-approval step depends on the **Phase-1 structured waiver API/CLI**
-> (in progress on the dashboard track; see `DEVELOPMENT_STATUS.md`, ADR 0009
-> and issues #2/#4). Until that lands, step 2 below can only be done by
-> hand-editing the contract file. Do not treat this directory as a working
-> example yet. See "What remains for Phase 2" at the bottom.
+> **Complete (v0.2.0-alpha).** The full waiver loop below was verified
+> end-to-end on the mock adapter (outputs pasted in each step). Issue #4.
 
 ## Purpose
 
@@ -68,12 +64,14 @@ exit=1
 
 **Step 2 — record the waiver with a reason:**
 
-- **Phase 2 (pending):** via the structured waiver API/CLI landing with
-  Phase 1 — an approval record carrying approver, timestamp, justification,
-  scope (version pairs / fixture tags) and optional expiry, validated at the
-  boundary and written into the contract's `waivers[]` with an audit trail.
-  The exact command/endpoint name is a Phase-1 decision.
-- **Today (interim, hand-edit):** add the waiver object to
+- **Structured path (recommended):** open the dashboard (`continuitylab
+  serve`), go to **Contracts**, select `intended-change` and use the
+  **Waiver editor**: approver, timestamp, justification, scope (version pairs /
+  fixture tags) and optional expiry are validated at the boundary and written
+  into the contract's `waivers[]`; the run detail then shows the approval
+  record (issue #2). The builder flow is pinned by
+  `tests/e2e/test_dashboard.py::test_contract_builder_flow`.
+- **File path (CLI/scripting):** add the waiver object to
   `contracts/intended-change.json`'s `waivers[]`:
 
   ```json
@@ -91,9 +89,8 @@ exit=1
   }
   ```
 
-  This works today and is exactly what `tests/integration/test_gate_waivers.py`
-  pins; it just lacks the structured approval workflow (validation, API,
-  dashboard editor) that Phase 1 provides.
+  This is exactly what `tests/integration/test_gate_waivers.py` pins; the
+  structured editor above produces the same record shape with validation.
 
 **Step 3 — gate passes with the waiver:**
 
@@ -116,22 +113,39 @@ The markdown/HTML/JSON reports render the rule as `waived` with the waiver id
 and justification inline; the run record keeps `status: waived`,
 `waiver_id` and the full audit details.
 
-## What remains for Phase 2 (UNFINISHED)
+## Verified loop (v0.2.0-alpha, mock adapter)
 
-1. **Waiver approval via the structured waiver API/CLI** (Phase-1 dependency,
-   dashboard track): replace the hand-edit step with the recorded-approval
-   flow; wire the final command/endpoint name into this README.
-2. **End-to-end verification** of the complete loop (steps 0–4) against the
-   final API/CLI, with real outputs pasted here (currently only the interim
-   hand-edit path is verified — via `docs/BEHAVIOUR_CONTRACTS.md` §8.6 and
-   `tests/integration/test_gate_waivers.py`).
-3. **Optional extension:** re-run the walkthrough against the real Godot demo
-   project (`examples/demo-project/`, `outpost-1.0` → `outpost-1.1` carries
-   the same scan-ability regression class) so the example uses real builds;
-   its `fixtures/` are hash-verified via manifest.
-4. **Completion hygiene:** update `README.md`/examples index and
-   `DEVELOPMENT_STATUS.md`, and remove this UNFINISHED marker only when the
-   loop is verified end-to-end.
+Steps 0–4 were executed end-to-end from this directory; representative
+outputs:
+
+```text
+$ continuitylab run --scenario scenarios/quest.json ; echo exit=$?
+verdict: REGRESSION — verdict=regression; rules=1 violated=1 waived=0; first_divergence=step 3 (contract)
+first divergence: step 3 (restore_power) — contract: intended-change/abilities-superset:
+  candidate set missing baseline elements: ['scan']
+exit=1
+
+# (record waiver via dashboard Waiver editor or the file path above)
+
+$ continuitylab run --scenario scenarios/quest.json ; echo exit=$?
+verdict: WAIVED — verdict=waived; rules=1 violated=0 waived=1; first_divergence=step 3 (state_hash)
+exit=0
+
+$ continuitylab gate ; echo exit=$?
+[PASS] quest-continuity: waived — verdict=waived; rules=1 violated=0 waived=1; ...
+gate PASSED
+exit=0
+```
+
+The generated report renders `# Compatibility report — PASS (WAIVED CHANGES)`
+with the waived summary and waiver id inline.
+
+## Optional extension (not required for the example)
+
+Re-run the walkthrough against the real Godot demo project
+(`examples/demo-project/`, `outpost-1.0` → `outpost-1.1` carries the same
+scan-ability regression class) so the example uses real builds; its
+`fixtures/` are hash-verified via manifest.
 
 ## Related
 
