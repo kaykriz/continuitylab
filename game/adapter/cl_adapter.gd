@@ -108,7 +108,7 @@ func _profile() -> Dictionary:
 				"name": "quest_status",
 				"kind": "path",
 				"path": "quests.{quest_id}.status",
-				"description": "Status of a quest (locked/active/completed/failed)",
+				"description": "Status of a quest (locked/available/active/done)",
 			},
 			{
 				"name": "has_ability",

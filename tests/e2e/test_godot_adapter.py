@@ -193,8 +193,14 @@ def test_observe_initial_shape(builds, tmp_path):
         assert set(obs) == {"quests", "inventory", "abilities", "world", "npc", "energy"}
         assert set(obs["quests"]) == {"q_reactor", "q_comms", "q_medbay"}
         for quest in obs["quests"].values():
-            assert set(quest) == {"status", "stage"}
-            assert quest["status"] in {"locked", "active", "completed", "failed"}
+            # v0.2.0 quest progression model: {title, deps, status} with the
+            # locked|available|active|done vocabulary (track-game; see
+            # docs/handoffs/v020-game-polish.md).
+            assert set(quest) == {"title", "deps", "status"}
+            assert quest["status"] in {"locked", "available", "active", "done"}
+        assert obs["quests"]["q_reactor"]["status"] == "active"
+        assert obs["quests"]["q_comms"]["status"] == "locked"
+        assert obs["quests"]["q_comms"]["deps"] == ["q_reactor"]
         assert set(obs["inventory"]["items"]) == {"scrap", "coil", "medkit", "fuel_cell"}
         for item in obs["inventory"]["items"].values():
             assert set(item) == {"count", "tags"}

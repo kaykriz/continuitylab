@@ -6,7 +6,11 @@ extends Node
 # randomness: every action is a deterministic function of (state, params).
 #
 # Observation shape (docs/ADAPTER_PROTOCOL.md §6, "outpost-observations/1"):
-#   quests:    {id: {status, stage}}
+#   quests:    {id: {title, deps, status}}   <- projected (see observe());
+#             status is locked|available|active|done. Internal save state keeps
+#             {status, stage} with status locked|active|completed (save-format
+#             compatibility); observe() maps completed -> done and adds the
+#             static quest-graph metadata (title, deps) from QUEST_DEFS.
 #   inventory: {items: {id: {count, tags}}}
 #   abilities: {unlocked: [id]}
 #   world:     {current_region, regions: {id: {accessible, discovered}}}
@@ -22,6 +26,17 @@ const COST_CRAFT := 2
 const COST_SCAN := 3
 
 const QUEST_IDS := ["q_reactor", "q_comms", "q_medbay"]
+
+# Static quest-graph metadata (v0.2.0 polish): title + quest dependencies,
+# exposed through observe() so the dashboard quest graph (capability 6) can
+# render the progression. deps are quest ids that must be completed before the
+# quest becomes "available". q_reactor/q_medbay are entry quests (no deps);
+# q_comms depends on the reactor being restored.
+const QUEST_DEFS := {
+	"q_reactor": {"title": "Restore Reactor Power", "deps": []},
+	"q_comms": {"title": "Restore Communications", "deps": ["q_reactor"]},
+	"q_medbay": {"title": "Supply the Medbay", "deps": []},
+}
 const ITEM_IDS := ["scrap", "coil", "medkit", "fuel_cell"]
 const REGION_IDS := ["outpost", "lab", "comms_array", "med_bay", "reactor_core"]
 const REN_TOPICS := ["general", "reactor", "comms", "scrap", "medbay"]
@@ -77,7 +92,49 @@ func reset_to_initial() -> void:
 
 func observe() -> Dictionary:
 	# Deep copy: callers must not be able to mutate live state through it.
-	return state.duplicate(true)
+	var observation := state.duplicate(true)
+	# Quests are projected to the observation shape {title, deps, status}:
+	# static graph metadata from QUEST_DEFS + the internal status mapped to the
+	# observation vocabulary (completed -> done).
+	observation.quests = _project_quests()
+	return observation
+
+
+func _project_quests() -> Dictionary:
+	var projected := {}
+	for quest_id in QUEST_IDS:
+		var quest: Dictionary = state.quests[quest_id]
+		var status := String(quest.status)
+		if status == "completed":
+			status = "done"
+		var definition: Dictionary = QUEST_DEFS[quest_id]
+		projected[quest_id] = {
+			"title": String(definition.title),
+			"deps": (definition.deps as Array).duplicate(true),
+			"status": status,
+		}
+	return projected
+
+
+# Dependency-driven quest availability: a locked quest whose deps are all
+# completed becomes "available". Monotonic (never demotes a quest), so the
+# quest graph only ever progresses. Called after every successful action and
+# on load (via _ensure_shape).
+func _refresh_quest_availability() -> void:
+	for quest_id in QUEST_IDS:
+		var quest: Dictionary = state.quests[quest_id]
+		if String(quest.status) != "locked":
+			continue
+		var deps: Array = (QUEST_DEFS[quest_id].deps as Array)
+		var ready := true
+		for dep_id in deps:
+			var dep: Dictionary = state.quests[dep_id]
+			if String(dep.status) != "completed":
+				ready = false
+				break
+		if ready:
+			quest.status = "available"
+			quest.stage = int(max(int(quest.stage), 1))
 
 
 func load_state(new_state: Dictionary) -> void:
@@ -216,13 +273,9 @@ func _act_talk_ren(params: Dictionary) -> Dictionary:
 				_add_item("scrap", 3)
 		"medbay":
 			ren.flags.medbay_briefed = true
-	# q_comms unlocks when Ren has been spoken to at least once and the reactor
-	# briefing has happened (q_reactor stage >= 1).
-	if int(state.quests.q_reactor.stage) >= 1 and int(ren.stage) >= 1:
-		if String(state.quests.q_comms.status) == "locked":
-			state.quests.q_comms.status = "active"
-			state.quests.q_comms.stage = 1
-	_apply_derived_accessibility()
+	# q_comms is no longer unlocked by the reactor briefing: it is gated on the
+	# q_reactor quest being completed (dependency-driven, see
+	# _refresh_quest_availability + QUEST_DEFS).
 	return _succeed()
 
 
@@ -246,8 +299,13 @@ func _act_restore_power(_params: Dictionary) -> Dictionary:
 
 func _act_restore_comms(_params: Dictionary) -> Dictionary:
 	var quest: Dictionary = state.quests.q_comms
-	if String(quest.status) != "active":
-		return _fail("communications quest is not active")
+	var quest_status := String(quest.status)
+	# q_comms is startable once it is "available" (q_reactor completed) or was
+	# already "active" in a legacy save (pre-v0.2.0 progression).
+	if quest_status == "completed":
+		return _fail("communications are already restored")
+	if quest_status != "available" and quest_status != "active":
+		return _fail("communications quest is not available yet — restore reactor power first")
 	if _item_count("fuel_cell") < 1:
 		return _fail("requires a fuel cell")
 	if String(state.world.current_region) != "comms_array":
@@ -290,6 +348,10 @@ func _act_save_game(_params: Dictionary) -> Dictionary:
 
 
 func _succeed(extra := {}) -> Dictionary:
+	# Centralised post-action derivation: quest availability (dependency gate)
+	# and region accessibility are both monotonic functions of progression.
+	_refresh_quest_availability()
+	_apply_derived_accessibility()
 	var result := {"ok": true, "error": null, "observation": observe()}
 	for key in extra:
 		result[key] = extra[key]
@@ -413,6 +475,7 @@ func _ensure_shape() -> void:
 		state.energy["current"] = ENERGY_MAX
 	if not state.energy.has("max"):
 		state.energy["max"] = ENERGY_MAX
+	_refresh_quest_availability()
 	_apply_derived_accessibility()
 
 
@@ -427,9 +490,10 @@ func ren_line(topic: String) -> String:
 				return "Ren: The reactor coil burned out last cycle. Wind me a new one — two units of scrap will do it. The lab caches have plenty."
 			return "Ren: Power's out again. The reactor core's dark. Get the briefing from me first, then we'll talk cores."
 		"comms":
-			if String(state.quests.q_comms.status) == "active":
+			var q_comms_status := String(state.quests.q_comms.status)
+			if q_comms_status == "available" or q_comms_status == "active":
 				return "Ren: The comms array on the north ridge. It needs a fuel cell — the lab's storage locker had one, if you've explored it."
-			return "Ren: Comms are down. Brief me on the reactor first — then we'll talk arrays."
+			return "Ren: Comms are down. Get the reactor core back online first — then we'll talk arrays."
 		"scrap":
 			if bool(flags.get("shared_scrap_cache", false)):
 				return "Ren: I've already shown you the cache. Scavenge the lab and the comms array — those have the good stock."
