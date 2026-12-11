@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, WaiverRecord } from "../api";
-import { useFetch } from "../hooks";
+import { useFetch, useJobs } from "../hooks";
 import {
   Panel, VerdictBadge, Loading, ErrorState, JsonView, DiffView,
+  CancelJobButton, isCancellable,
 } from "../components";
 
 function Meta({ label, value }: { label: string; value: React.ReactNode }) {
@@ -78,6 +79,38 @@ export default function RunDetail({ runId }: { runId: string }) {
   const { data, loading, error } = useFetch(() => api.run(runId), [runId]);
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
 
+  // Cancel control (Phase 2): find the job that produced this run, if any,
+  // and offer cancellation while it is still non-terminal. The run-detail
+  // contract does not guarantee a job link, so this is defensive: an explicit
+  // `job_id` on the response wins; otherwise recent jobs are scanned for a
+  // non-terminal job referencing this run_id (result or params). When no
+  // cancellable job is found, no button is shown — nothing is claimed that the
+  // server did not confirm.
+  const { jobs, reload: reloadJobs } = useJobs(50);
+  const associatedJob = useMemo(() => {
+    const explicit = (data as { job_id?: string } | null | undefined)?.job_id;
+    if (explicit) {
+      const j = jobs.find((x) => x.job_id === explicit);
+      return j && isCancellable(j.status) ? j : null;
+    }
+    return (
+      jobs.find((j) => {
+        if (!isCancellable(j.status)) return false;
+        const result = j.result as { run_id?: string } | null | undefined;
+        const params = j.params as { run_id?: string } | null | undefined;
+        return result?.run_id === runId || params?.run_id === runId;
+      }) || null
+    );
+  }, [jobs, data, runId]);
+
+  // Keep the associated job state fresh while it is cancellable (the
+  // cancelling → cancelled transition must be reflected honestly).
+  useEffect(() => {
+    if (!associatedJob) return;
+    const t = setInterval(reloadJobs, 1500);
+    return () => clearInterval(t);
+  }, [associatedJob, reloadJobs]);
+
   if (loading) return <Loading />;
   if (error) return <ErrorState message={error} />;
   if (!data) return null;
@@ -106,10 +139,29 @@ export default function RunDetail({ runId }: { runId: string }) {
           <div className="muted">{data.summary}</div>
         </div>
         <div className="page-actions">
+          {/* Capability 10: self-contained HTML report via the Phase-2
+              /api/reports/{run_id}.html endpoint (download attribute so the
+              browser saves it rather than navigating). The Phase-1 inline
+              Markdown/HTML/JSON links are kept unchanged. */}
+          <a
+            className="btn primary"
+            href={api.reportHtmlUrl(data.run_id)}
+            download
+            aria-label={`Download self-contained HTML report for run ${data.run_id}`}
+          >
+            Download report
+          </a>
           <a className="btn" href={api.reportUrl(data.run_id, "md")} target="_blank" rel="noreferrer">Markdown</a>
           <a className="btn" href={api.reportUrl(data.run_id, "html")} target="_blank" rel="noreferrer">HTML</a>
           <a className="btn" href={api.reportUrl(data.run_id, "json")} target="_blank" rel="noreferrer">JSON</a>
-          <a className="btn primary" href={api.bundleUrl(data.run_id)}>Bundle</a>
+          <a className="btn" href={api.bundleUrl(data.run_id)}>Bundle</a>
+          {associatedJob && (
+            <CancelJobButton
+              jobId={associatedJob.job_id}
+              onAccepted={reloadJobs}
+              label={`Cancel job (${associatedJob.status})`}
+            />
+          )}
         </div>
       </header>
 

@@ -158,7 +158,10 @@ export interface RunListItem {
 export interface Job {
   job_id: string;
   kind: string;
-  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  // "cancelling" is a Phase-2 addition: a cancellation has been requested
+  // (POST /api/jobs/{id}/cancel → 202) but the job has not reached its
+  // terminal "cancelled" state yet.
+  status: "queued" | "running" | "cancelling" | "succeeded" | "failed" | "cancelled";
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -166,6 +169,65 @@ export interface Job {
   events?: { type?: string; job_id?: string; event: string; data: Record<string, unknown> }[];
   result: unknown;
   error: string | null;
+}
+
+// -- compatibility history (capability 8) -------------------------------------
+// GET /api/history?game_id= returns compatibility-history rows (the
+// compatibility_history ledger: fixture × candidate version × run × verdict).
+// The row shape is engine-defined; every field is optional here and the view
+// renders missing fields honestly rather than inventing them.
+export interface HistoryRow {
+  fixture_id?: string;
+  candidate_version_id?: string;
+  baseline_version_id?: string;
+  run_id?: string;
+  verdict?: string;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
+// -- matrix runs (capability 7, ADR 0011) -------------------------------------
+// POST /api/matrix/runs {project, scenario_id, fixture_ids, baseline_version,
+// candidate_version} → job. GET /api/matrix/runs/{id} → {cells, summary,
+// deterministic_substrate}. GET /api/matrix/runs → list.
+export interface MatrixCell {
+  fixture_id?: string;
+  baseline_version_id?: string;
+  candidate_version_id?: string;
+  verdict?: string;
+  run_id?: string;
+  reason?: string;
+  regression_paths?: unknown;
+  [key: string]: unknown;
+}
+
+export interface MatrixRunDetail {
+  matrix_id?: string;
+  run_id?: string;
+  matrix_run_id?: string;
+  scenario_id?: string;
+  baseline_version_id?: string;
+  candidate_version_id?: string;
+  status?: string;
+  created_at?: string;
+  finished_at?: string | null;
+  cells?: MatrixCell[] | Record<string, unknown>;
+  summary?: Record<string, unknown>;
+  // Honest-substrate flag (ADR 0011): when false the engine refuses to
+  // present pass/fail as trustworthy and the view must say so prominently.
+  // null/absent means the substrate status was not established.
+  deterministic_substrate?: boolean | null;
+  [key: string]: unknown;
+}
+
+export interface MatrixRunListItem {
+  matrix_id?: string;
+  run_id?: string;
+  matrix_run_id?: string;
+  scenario_id?: string;
+  status?: string;
+  created_at?: string;
+  [key: string]: unknown;
 }
 
 // GET /api/runs/{id} returns summary fields + reproducibility_hash at the top
@@ -328,6 +390,42 @@ export const api = {
   jobs: (limit = 50) => request<Job[]>(`/api/jobs?limit=${limit}`),
   job: (id: string, includeEvents = false) =>
     request<Job>(`/api/jobs/${encodeURIComponent(id)}?include_events=${includeEvents}`),
+
+  // -- Phase 2 (v0.2.0): compatibility history, matrix runs, reports, cancel --
+  // All of these are implemented by the engine track against the agreed API
+  // contract; when an endpoint is absent the view must degrade honestly
+  // (ApiError carries the HTTP status so views can distinguish 404 "not
+  // available in this build" from real failures).
+
+  // Capability 8: compatibility-history rows for a game.
+  history: (gameId: string) =>
+    request<HistoryRow[]>(`/api/history?game_id=${encodeURIComponent(gameId)}`),
+
+  // Capability 7: matrix runs (ADR 0011). The launch response carries both
+  // the job id (progress) and the matrix id (the record to inspect).
+  startMatrixRun: (body: {
+    project: string;
+    scenario_id: string;
+    fixture_ids: string[];
+    baseline_version: string;
+    candidate_version: string;
+  }) => request<{ job_id: string; matrix_id?: string } & Record<string, unknown>>("/api/matrix/runs", {
+    method: "POST",
+    body: JSON.stringify(body),
+  }),
+  matrixRun: (id: string) =>
+    request<MatrixRunDetail>(`/api/matrix/runs/${encodeURIComponent(id)}`),
+  matrixRuns: () => request<MatrixRunListItem[]>("/api/matrix/runs"),
+
+  // Capability 10: self-contained HTML report for a run.
+  reportHtmlUrl: (runId: string) => `/api/reports/${encodeURIComponent(runId)}.html`,
+
+  // Cancellation control: 202 = cancellation requested (job moves to
+  // "cancelling"/"cancelled"); 409 = the job can no longer be cancelled.
+  cancelJob: (id: string) =>
+    request<Record<string, unknown>>(`/api/jobs/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+    }),
 
   reportUrl: (runId: string, fmt: "md" | "html" | "json") =>
     `/api/runs/${encodeURIComponent(runId)}/report.${fmt}`,

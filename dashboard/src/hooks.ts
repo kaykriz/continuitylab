@@ -77,6 +77,42 @@ export function useFetch<T>(fn: () => Promise<T>, deps: unknown[] = []): FetchSt
 
 const TERMINAL = new Set(["succeeded", "failed", "cancelled"]);
 
+/**
+ * Poll the job list while any job is non-terminal (queued/running/cancelling).
+ * Used by the Overview jobs panel and the cancel control so "cancelling" and
+ * "cancelled" states appear without a manual refresh. Stops polling once every
+ * job is terminal.
+ */
+export function useJobs(limit = 20, intervalMs = 1200) {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    api
+      .jobs(limit)
+      .then((list) => {
+        if (!alive) return;
+        setJobs(list);
+        setError(null);
+        if (list.some((j) => !TERMINAL.has(j.status))) {
+          timer = setTimeout(() => setTick((t) => t + 1), intervalMs);
+        }
+      })
+      .catch((e) => {
+        if (alive) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [limit, intervalMs, tick]);
+
+  return { jobs, error, reload: () => setTick((t) => t + 1) };
+}
+
 export function useJob(jobId: string | null, intervalMs = 700) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);

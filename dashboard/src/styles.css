@@ -1098,3 +1098,238 @@ summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ====================================================================== */
+/* Phase 2 (v0.2.0-alpha): history, matrix, quest graph, cancel control  */
+/* ====================================================================== */
+
+/* -- cancel control ----------------------------------------------------- */
+
+.btn-danger {
+  background: transparent;
+  border: 1px solid var(--red);
+  color: var(--red);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #f8514922;
+}
+
+.btn-danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cancel-job {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cancel-msg {
+  font-size: 0.8rem;
+}
+
+/* -- honest banners (matrix substrate, ADR 0011) ------------------------- */
+
+.banner-inconclusive {
+  margin: 0.6rem 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--red);
+  border-left-width: 5px;
+  border-radius: 8px;
+  background: #f8514918;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.banner-substrate-ok {
+  margin: 0.6rem 0;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  background: #3fb95014;
+  font-size: 0.85rem;
+}
+
+.banner-substrate-unknown {
+  margin: 0.6rem 0;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--yellow);
+  border-radius: 8px;
+  background: #d2992214;
+  font-size: 0.85rem;
+}
+
+/* -- matrix view --------------------------------------------------------- */
+
+.fixture-picker {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+}
+
+.fixture-picker legend {
+  color: var(--muted);
+  font-size: 0.82rem;
+  padding: 0 0.35rem;
+}
+
+.fixture-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.matrix-summary {
+  margin: 0.5rem 0;
+}
+
+.matrix-grid td {
+  vertical-align: middle;
+}
+
+.matrix-cell-good {
+  background: #3fb95010;
+}
+
+.matrix-cell-bad {
+  background: #f8514914;
+}
+
+/* -- history view --------------------------------------------------------- */
+
+.history-summary {
+  margin: 0.5rem 0;
+}
+
+.history-table td {
+  vertical-align: middle;
+}
+
+/* -- quest graph (capability 6) ------------------------------------------- */
+
+.quest-graph {
+  height: 480px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 0.6rem;
+
+  /* Dark theme for React Flow (@xyflow/react) via its CSS custom properties. */
+  --xy-background-color: var(--panel);
+  --xy-background-pattern-color: #21262d;
+  --xy-edge-stroke: #6e7681;
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-label-color: var(--muted);
+  --xy-edge-label-background-color: var(--panel);
+  --xy-controls-button-background-color: var(--panel-soft);
+  --xy-controls-button-background-color-hover: var(--border);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-attribution-background-color: #161b2299;
+  --xy-minimap-background-color: var(--panel);
+  --xy-minimap-mask-background-color: #0d1117cc;
+}
+
+/* Keep the MIT attribution visible and legible (license requirement unless
+   a Pro subscription; see THIRD_PARTY_NOTICES.md §3). */
+.quest-graph .react-flow__attribution {
+  background: #161b22cc;
+  color: var(--muted);
+}
+
+.quest-graph .react-flow__attribution a {
+  color: var(--accent);
+}
+
+.quest-node {
+  width: 210px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  background: var(--panel-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  box-shadow: 0 2px 8px #00000055;
+}
+
+.quest-node-title {
+  font-weight: 600;
+  margin-bottom: 0.15rem;
+  line-height: 1.3;
+}
+
+.quest-node-id {
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin-bottom: 0.3rem;
+}
+
+.quest-node-badge {
+  font-size: 0.68rem;
+}
+
+/* status colours — graph nodes */
+.quest-status-done { border-left-color: var(--green); }
+.quest-status-active { border-left-color: var(--blue); }
+.quest-status-available { border-left-color: var(--yellow); }
+.quest-status-locked { border-left-color: var(--muted); opacity: 0.75; }
+.quest-status-unknown { border-left-color: var(--red); }
+
+/* status colours — badges */
+.quest-status-badge-done,
+.quest-status-badge-done.quest-node-badge { background: #3fb95022; color: var(--green); border: 1px solid #3fb95055; }
+.quest-status-badge-active,
+.quest-status-badge-active.quest-node-badge { background: #58a6ff22; color: var(--blue); border: 1px solid #58a6ff55; }
+.quest-status-badge-available,
+.quest-status-badge-available.quest-node-badge { background: #d2992222; color: var(--yellow); border: 1px solid #d2992255; }
+.quest-status-badge-locked,
+.quest-status-badge-locked.quest-node-badge { background: #8b949e22; color: var(--muted); border: 1px solid #8b949e55; }
+.quest-status-badge-unknown,
+.quest-status-badge-unknown.quest-node-badge { background: #f8514922; color: var(--red); border: 1px solid #f8514955; }
+
+/* keyboard-accessible fallback list (WAI-ARIA surface) */
+
+.quest-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.quest-list-item {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-soft);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--panel-soft);
+  font-size: 0.85rem;
+}
+
+.quest-list-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.quest-list-meta {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+}
+
+.quest-status-border-done { border-left-color: var(--green); }
+.quest-status-border-active { border-left-color: var(--blue); }
+.quest-status-border-available { border-left-color: var(--yellow); }
+.quest-status-border-locked { border-left-color: var(--muted); }
+.quest-status-border-unknown { border-left-color: var(--red); }

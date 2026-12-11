@@ -2,8 +2,18 @@
 renders with live backend data (no placeholders), with no console/page errors.
 
 Covers the visual contract builder + structured waiver editor (ADR 0009,
-capability 3) and the waiver approver/timestamp/reason disclosure on run
-detail (issue #2).
+capability 3), the waiver approver/timestamp/reason disclosure on run detail
+(issue #2), and the Phase-2 views (capabilities 6, 7, 8, 10 + cancellation):
+compatibility history, matrix runs with the honest determinism-substrate
+banner, the quest dependency graph (React Flow + keyboard-accessible list),
+the run-detail report download link, and the cancel control on running jobs.
+
+Phase-2 backend endpoints (history / matrix / reports / cancel) are owned by
+the engine track. Every Phase-2 test probes the served app's OpenAPI schema
+and branches: when an endpoint is present the full behaviour is asserted
+against live data; when it is absent the view's honest "not available in this
+server build" state is asserted instead. Nothing is ever claimed that the
+server did not confirm.
 
 Skipped automatically when Playwright or a Chromium build is unavailable.
 
@@ -384,6 +394,436 @@ def test_waiver_disclosure_on_run_detail(served_project):
         assert page.locator("text=waiver record").count() >= 1
 
         browser.close()
+
+    assert not page_errors, f"page errors: {page_errors}"
+    assert not console_errors, f"console errors: {console_errors}"
+
+# ---------------------------------------------------------------------------
+# Phase 2 (v0.2.0-alpha): capabilities 6, 7, 8, 10 + cancellation control.
+#
+# The Phase-2 backend endpoints are owned by the engine track. Each test
+# probes the served app's OpenAPI schema first and branches:
+#   * endpoint present  -> assert the full behaviour against live data;
+#   * endpoint absent   -> assert the view's honest "not available" state.
+# ---------------------------------------------------------------------------
+
+
+def _openapi_paths(base: str) -> set[str]:
+    """The set of path templates the served app actually exposes."""
+    import httpx
+
+    spec = httpx.get(base + "/openapi.json", timeout=10.0).json()
+    return set(spec.get("paths", {}).keys())
+
+
+def _has_cancel_endpoint(paths: set[str]) -> bool:
+    return any("/api/jobs/" in p and p.endswith("/cancel") for p in paths)
+
+
+def _quest_observations(base: str) -> dict[str, dict]:
+    """Quest observations from the most recent runs (same derivation the
+    quest-graph view uses): the "quests" key inside run step observations."""
+    import httpx
+
+    runs = httpx.get(base + "/api/runs?limit=10", timeout=10.0).json()
+    for run in runs[:10]:
+        detail = httpx.get(base + f"/api/runs/{run['run_id']}", timeout=10.0).json()
+        quests: dict[str, dict] = {}
+        for step in detail.get("record", {}).get("steps", []):
+            for side in ("candidate_observation", "baseline_observation"):
+                q = (step.get(side) or {}).get("quests")
+                if isinstance(q, dict):
+                    for qid, val in q.items():
+                        if isinstance(val, dict):
+                            quests[qid] = val
+        if quests:
+            return quests
+    return {}
+
+
+def test_history_view(served_project):
+    """Capability 8: compatibility history renders per-game verdict rows
+    from /api/history, with links to runs — or an honest unavailable state."""
+    from playwright.sync_api import sync_playwright
+
+    base = served_project["base"]
+    paths = _openapi_paths(base)
+    history_available = "/api/history" in paths
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+        page.goto(base + "/#/history", wait_until="networkidle")
+        page.wait_for_timeout(800)
+        assert "compatibility history" in (page.text_content("h1") or "").lower()
+
+        if history_available:
+            # Live data: the fixture's completed runs wrote ledger rows.
+            page.wait_for_selector(".history-table tbody tr", timeout=15000)
+            assert page.locator(".history-table tbody tr").count() >= 1
+            # Rows carry recognisable data: at least one verdict badge or run
+            # link (the row shape is engine-defined; missing fields render as
+            # "—" rather than being invented).
+            badges = page.locator(".history-table .badge").count()
+            run_links = page.locator(".history-table a[href^='#/runs/']").count()
+            assert badges + run_links >= 1, "history rows carried no verdict/run data"
+        else:
+            # Honest unavailability — not a fake empty ledger.
+            page.wait_for_selector(
+                "text=not available in this server build", timeout=15000
+            )
+
+        browser.close()
+
+    assert not page_errors, f"page errors: {page_errors}"
+    assert not console_errors, f"console errors: {console_errors}"
+
+
+def test_matrix_view(served_project):
+    """Capability 7 (ADR 0011): launch a matrix run through the UI, verify
+    the job progress, the per-cell verdict grid and the honest substrate
+    banner — or the honest unavailable state when the endpoint is absent."""
+    from playwright.sync_api import sync_playwright
+
+    base = served_project["base"]
+    paths = _openapi_paths(base)
+    matrix_available = "/api/matrix/runs" in paths
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+        page.goto(base + "/#/matrix", wait_until="networkidle")
+        page.wait_for_timeout(700)
+        assert "matrix runs" in (page.text_content("h1") or "").lower()
+
+        if not matrix_available:
+            # Honest unavailability: launching must surface the missing
+            # endpoint, and the previous-runs list must not fake data.
+            page.get_by_label("Matrix scenario").select_option("reactor-quest")
+            page.get_by_label("Fixture save-001").check()
+            page.get_by_label("Baseline version").select_option("game-1.0")
+            page.get_by_label("Candidate version").select_option("game-1.1")
+            page.get_by_role("button", name="Launch matrix run").click()
+            page.wait_for_selector(".error-box", timeout=15000)
+            assert "not available in this server build" in page.locator(".error-box").inner_text()
+            page.locator("text=Previous matrix runs").wait_for(timeout=10000)
+            browser.close()
+            assert not page_errors, f"page errors: {page_errors}"
+            assert not console_errors, f"console errors: {console_errors}"
+            return
+
+        # -- endpoint present: full flow ------------------------------------
+        page.get_by_label("Matrix scenario").select_option("reactor-quest")
+        page.get_by_label("Fixture save-001").check()
+        page.get_by_label("Baseline version").select_option("game-1.0")
+        page.get_by_label("Candidate version").select_option("game-1.1")
+        page.get_by_role("button", name="Launch matrix run").click()
+
+        # The launch must either start a job or fail honestly.
+        page.wait_for_selector(".job-head, .error-box", timeout=20000)
+        if page.locator(".job-head").count() == 0:
+            pytest.fail(f"matrix launch failed: {page.locator('.error-box').inner_text()}")
+
+        # Job progress is visible; wait for a terminal status. (textContent,
+        # not inner_text: the .badge CSS applies text-transform: capitalize,
+        # which inner_text would render as "Succeeded".)
+        page.wait_for_function(
+            """() => {
+                const b = document.querySelector('.job-head .badge');
+                return b && ['succeeded', 'failed', 'cancelled'].includes(b.textContent.trim());
+            }""",
+            timeout=180000,
+        )
+        job_status = page.locator(".job-head .badge").evaluate("el => el.textContent.trim()")
+        assert job_status == "succeeded", (
+            f"matrix job ended as {job_status!r}: {page.locator('.red').first.inner_text() if page.locator('.red').count() else 'no error shown'}"
+        )
+
+        # The detail panel renders with exactly one honest substrate banner.
+        page.wait_for_selector(
+            ".banner-inconclusive, .banner-substrate-ok, .banner-substrate-unknown",
+            timeout=20000,
+        )
+        banner_count = page.locator(
+            ".banner-inconclusive, .banner-substrate-ok, .banner-substrate-unknown"
+        ).count()
+        assert banner_count == 1
+
+        # Per-cell verdict grid with colour-coded verdicts.
+        page.wait_for_selector(".matrix-grid tbody tr", timeout=20000)
+        assert page.locator(".matrix-grid tbody tr").count() >= 1
+        assert page.locator(".matrix-grid .badge").count() >= 1
+
+        # Banner honesty: compare the rendered banner against the substrate
+        # value the server actually reported (job result or matrix detail).
+        import httpx
+
+        jobs = httpx.get(base + "/api/jobs?limit=50", timeout=10.0).json()
+        # The matrix job is the newest job of kind "matrix" (or the newest
+        # job overall if the kind label differs in this build).
+        matrix_jobs = [j for j in jobs if j.get("kind") == "matrix"] or jobs[:1]
+        assert matrix_jobs, "no matrix job found in /api/jobs"
+        job_id = matrix_jobs[0]["job_id"]
+        job_detail = httpx.get(base + f"/api/jobs/{job_id}", timeout=10.0).json()
+        result = job_detail.get("result") or {}
+        substrate: object = None
+        if isinstance(result, dict) and (
+            "cells" in result or "summary" in result or "deterministic_substrate" in result
+        ):
+            substrate = result.get("deterministic_substrate")
+        else:
+            mid = None
+            if isinstance(result, dict):
+                for key in ("run_id", "matrix_run_id", "id"):
+                    if isinstance(result.get(key), str):
+                        mid = result[key]
+                        break
+            assert mid, f"matrix job result did not identify a matrix run: {result!r}"
+            detail = httpx.get(base + f"/api/matrix/runs/{mid}", timeout=15.0).json()
+            substrate = detail.get("deterministic_substrate")
+
+        if substrate is False:
+            assert page.locator(".banner-inconclusive").count() == 1
+            banner_text = page.locator(".banner-inconclusive").inner_text()
+            assert "inconclusive" in banner_text.lower()
+        else:
+            # true or unreported: the inconclusive banner must NOT be shown.
+            assert page.locator(".banner-inconclusive").count() == 0
+
+        browser.close()
+
+    assert not page_errors, f"page errors: {page_errors}"
+    assert not console_errors, f"console errors: {console_errors}"
+
+
+def test_quest_graph_view(served_project):
+    """Capability 6: the quest dependency graph renders nodes (and edges when
+    dependency data exists) from live run observations, with the
+    keyboard-accessible WAI-ARIA list alongside — or an honest empty state."""
+    from playwright.sync_api import sync_playwright
+
+    base = served_project["base"]
+    quests = _quest_observations(base)
+    has_deps = any(
+        isinstance(v.get("deps"), list) and len(v["deps"]) > 0 for v in quests.values()
+    )
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+        page.goto(base + "/#/quests", wait_until="networkidle")
+        # The view is lazy-loaded (React Flow chunk); give it time to settle.
+        page.wait_for_timeout(2000)
+
+        if not quests:
+            # Honest empty state: no quest observations in recent runs.
+            page.wait_for_selector(
+                "text=No quest observations found", timeout=20000
+            )
+        else:
+            # Graph nodes render — one per observed quest.
+            page.wait_for_function(
+                f"() => document.querySelectorAll('.react-flow__node').length === {len(quests)}",
+                timeout=20000,
+            )
+            if has_deps:
+                assert page.locator(".react-flow__edge").count() >= 1
+            else:
+                # No dependency data recorded: the honest note is shown and
+                # no edges are invented.
+                page.wait_for_selector("text=No dependency data", timeout=10000)
+                assert page.locator(".react-flow__edge").count() == 0
+
+            # Keyboard-accessible fallback list (WAI-ARIA): one focusable
+            # item per quest, each describing its status and dependencies.
+            assert page.locator("ul.quest-list[role='list']").count() == 1
+            items = page.locator("ul.quest-list li[tabindex='0']")
+            assert items.count() == len(quests)
+            first_label = items.first.get_attribute("aria-label") or ""
+            assert "status" in first_label.lower()
+            for qid in quests:
+                assert items.filter(has_text=qid).count() == 1
+
+        browser.close()
+
+    assert not page_errors, f"page errors: {page_errors}"
+    assert not console_errors, f"console errors: {console_errors}"
+
+
+def test_report_download_link(served_project):
+    """Capability 10: run detail offers a Download report button pointing at
+    /api/reports/{run_id}.html; when the endpoint exists it serves a
+    self-contained HTML document."""
+    from playwright.sync_api import sync_playwright
+
+    base = served_project["base"]
+    run_id = served_project["regression_run_id"]
+    paths = _openapi_paths(base)
+    reports_available = any(p.startswith("/api/reports/") for p in paths)
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+        page.goto(f"{base}/#/runs/{run_id}", wait_until="networkidle")
+        page.wait_for_timeout(700)
+
+        link = page.locator("a[download]", has_text="Download report")
+        assert link.count() == 1
+        assert link.get_attribute("href") == f"/api/reports/{run_id}.html"
+
+        if reports_available:
+            import httpx
+
+            resp = httpx.get(base + f"/api/reports/{run_id}.html", timeout=20.0)
+            assert resp.status_code == 200, resp.text[:300]
+            assert "text/html" in resp.headers.get("content-type", "")
+            assert "<html" in resp.text[:2000].lower()
+
+        browser.close()
+
+    assert not page_errors, f"page errors: {page_errors}"
+    assert not console_errors, f"console errors: {console_errors}"
+
+
+def test_cancel_button_on_running_jobs(served_project):
+    """Cancellation control: a running job shows a Cancel button (Overview
+    jobs panel). When the cancel endpoint exists, cancelling is reflected
+    honestly (cancelling → cancelled); when it does not, the button surfaces
+    the honest unavailability instead of claiming success."""
+    from playwright.sync_api import sync_playwright
+
+    base = served_project["base"]
+    proj_dir = pathlib.Path(served_project["proj_dir"])
+    paths = _openapi_paths(base)
+    cancel_available = _has_cancel_endpoint(paths)
+
+    import httpx
+
+    # A slow candidate version: every adapter request sleeps 1.2 s. A run
+    # makes one load_save + one execute_action per action on the candidate
+    # side, so this scenario keeps the job "running" for ~6 s — long enough
+    # to inspect and exercise the cancel control deterministically
+    # (mock_request_delay is an engine test-support knob).
+    resp = httpx.post(base + "/api/versions", json={
+        "version_id": "slow-1.0",
+        "game_id": "mock-game",
+        "label": "slow v1.0 (e2e cancel)",
+        "adapter": "mock",
+        "command": ["true"],
+        "env": {},
+        "metadata": {"mock_request_delay": "1.2", "mock_regressions": "false"},
+    }, timeout=10.0)
+    assert resp.status_code == 201, resp.text
+
+    scenario = {
+        **SCENARIO,
+        "scenario_id": "cancel-probe",
+        "title": "Cancel probe (slow candidate)",
+        "candidate_version_id": "slow-1.0",
+        "actions": [
+            {"action_id": "collect_scrap"},
+            {"action_id": "collect_scrap"},
+            {"action_id": "collect_scrap"},
+            {"action_id": "collect_scrap"},
+        ],
+        "check_save_reload": False,
+    }
+    (proj_dir / "scenarios" / "cancel-probe.json").write_text(json.dumps(scenario))
+
+    job = httpx.post(
+        base + "/api/runs", json={"scenario_id": "cancel-probe"}, timeout=10.0
+    ).json()
+    job_id = job["job_id"]
+
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+            page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+            page.goto(base + "/#/overview", wait_until="networkidle")
+            # The jobs panel polls; the running job's row must show Cancel.
+            row = page.locator(".table tbody tr").filter(has_text=job_id).first
+            row.wait_for(timeout=30000)
+            cancel_btn = row.locator(".btn-danger")
+            cancel_btn.wait_for(timeout=30000)
+            assert cancel_btn.is_visible()
+
+            if cancel_available:
+                cancel_btn.click()
+                # The button reports the server's actual outcome honestly.
+                # (Read atomically: a fast cancellation may unmount the button
+                # shortly after the message renders.)
+                msg = page.wait_for_function(
+                    """() => {
+                        const el = document.querySelector('.cancel-msg');
+                        return el ? el.textContent : null;
+                    }""",
+                    timeout=15000,
+                ).json_value()
+                if "can no longer be cancelled" in msg:
+                    pytest.fail(
+                        "cancel raced with job completion (409) — the probe job "
+                        "finished before the click; check mock_request_delay wiring"
+                    )
+                assert msg.startswith("Cancellation"), f"unexpected cancel feedback: {msg!r}"
+                # 202 → the job's badge moves to "cancelling" (or straight to
+                # "cancelled"); the UI must reflect it without a manual refresh.
+                page.wait_for_function(
+                    f"""() => {{
+                        const rows = [...document.querySelectorAll('.table tbody tr')];
+                        const row = rows.find(r => r.textContent.includes({json.dumps(job_id)}));
+                        if (!row) return false;
+                        const badge = row.querySelector('.badge');
+                        return badge && ['cancelling', 'cancelled'].includes(badge.textContent.trim());
+                    }}""",
+                    timeout=60000,
+                )
+                # The row's badge must honestly read cancelling/cancelled.
+                badge = row.locator(".badge").evaluate("el => el.textContent.trim()")
+                assert badge in ("cancelling", "cancelled"), f"unexpected job badge: {badge!r}"
+            else:
+                # Endpoint absent: the button must surface honest
+                # unavailability, never a fake "cancelled" claim.
+                cancel_btn.click()
+                page.wait_for_selector(
+                    ".cancel-msg:has-text('not available in this server build')",
+                    timeout=15000,
+                )
+
+            browser.close()
+    finally:
+        # Leave the shared fixture project clean: wait for the job to reach a
+        # terminal state (cancelled, or completed naturally).
+        for _ in range(600):
+            state = httpx.get(base + f"/api/jobs/{job_id}", timeout=10.0).json()
+            if state["status"] in ("succeeded", "failed", "cancelled"):
+                break
+            time.sleep(0.2)
 
     assert not page_errors, f"page errors: {page_errors}"
     assert not console_errors, f"console errors: {console_errors}"

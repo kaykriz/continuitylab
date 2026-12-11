@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { api, Health } from "./api";
 import { useHashRoute, navigate } from "./hooks";
 import Overview from "./views/Overview";
@@ -10,11 +10,21 @@ import Scenarios from "./views/Scenarios";
 import Contracts from "./views/Contracts";
 import Explore from "./views/Explore";
 import Settings from "./views/Settings";
+import History from "./views/History";
+import Matrix from "./views/Matrix";
+
+// The quest graph pulls in @xyflow/react (React Flow) — the heaviest new
+// dependency. It is lazy-loaded so the initial bundle stays lean; the chunk
+// loads when the Quest graph view is first visited.
+const QuestGraph = lazy(() => import("./views/QuestGraph"));
 
 const NAV: { view: string; label: string; icon: string }[] = [
   { view: "overview", label: "Overview", icon: "◧" },
   { view: "runs", label: "Runs", icon: "▶" },
+  { view: "matrix", label: "Matrix", icon: "▦" },
+  { view: "history", label: "History", icon: "◷" },
   { view: "explore", label: "Explore", icon: "⚌" },
+  { view: "quests", label: "Quest graph", icon: "❖" },
   { view: "fixtures", label: "Save Museum", icon: "▤" },
   { view: "scenarios", label: "Scenarios", icon: "☰" },
   { view: "contracts", label: "Contracts", icon: "✓" },
@@ -42,8 +52,21 @@ export default function App() {
     case "runs":
       content = route.param ? <RunDetail runId={route.param} /> : <Runs />;
       break;
+    case "matrix":
+      content = <Matrix />;
+      break;
+    case "history":
+      content = <History />;
+      break;
     case "explore":
       content = <Explore />;
+      break;
+    case "quests":
+      content = (
+        <Suspense fallback={<div className="muted">Loading quest graph…</div>}>
+          <QuestGraph />
+        </Suspense>
+      );
       break;
     case "fixtures":
       content = <Fixtures />;

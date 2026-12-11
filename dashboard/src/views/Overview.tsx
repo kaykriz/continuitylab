@@ -1,11 +1,17 @@
 import { api } from "../api";
-import { useFetch, navigate } from "../hooks";
-import { Panel, Stat, VerdictBadge, Loading, ErrorState, EmptyState } from "../components";
+import { useFetch, useJobs, navigate } from "../hooks";
+import {
+  Panel, Stat, VerdictBadge, JobBadge, Loading, ErrorState, EmptyState,
+  CancelJobButton, isCancellable,
+} from "../components";
 
 export default function Overview() {
   const project = useFetch(() => api.project(), []);
   const diag = useFetch(() => api.diagnostics(), []);
   const runs = useFetch(() => api.runs(8), []);
+  // Phase 2: recent jobs with the cancellation control. Polls while any job
+  // is non-terminal so queued/running/cancelling states stay honest.
+  const { jobs, error: jobsError, reload: reloadJobs } = useJobs(20);
 
   if (project.loading || diag.loading) return <Loading />;
   if (project.error) return <ErrorState message={project.error} />;
@@ -68,6 +74,50 @@ export default function Overview() {
                   <td>{r.candidate_version_id}</td>
                   <td><VerdictBadge verdict={r.verdict} /></td>
                   <td className="muted">{new Date(r.created_at).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+      <Panel
+        title="Recent jobs"
+        actions={<span className="muted">cancellation available on queued/running jobs</span>}
+      >
+        {jobsError ? (
+          <ErrorState message={jobsError} />
+        ) : jobs.length === 0 ? (
+          <EmptyState>No jobs recorded yet.</EmptyState>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>job</th>
+                <th>kind</th>
+                <th>status</th>
+                <th>created</th>
+                <th>actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.map((j) => (
+                <tr key={j.job_id}>
+                  <td className="mono">{j.job_id.slice(0, 16)}…</td>
+                  <td>{j.kind}</td>
+                  <td>
+                    <JobBadge status={j.status} />
+                    {j.status === "cancelling" && (
+                      <span className="yellow"> — cancellation requested</span>
+                    )}
+                  </td>
+                  <td className="muted">{new Date(j.created_at).toLocaleString()}</td>
+                  <td>
+                    {isCancellable(j.status) ? (
+                      <CancelJobButton jobId={j.job_id} onAccepted={reloadJobs} />
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
