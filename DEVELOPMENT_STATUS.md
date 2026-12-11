@@ -5,7 +5,16 @@
 Previous record: 2026-12-10T21:20+05:30 (v0.1.1-alpha PUBLISHED with owner approval: release https://github.com/kaykriz/continuitylab/releases/tag/v0.1.1-alpha with wheel+sdist+SHA256SUMS; CI, Release Gate and mandatory Release Candidate workflows green on revision 13e1257; published wheel hash matches local build; see `docs/handoffs/v0.1.1-release.md`)
 **Updated by:** orchestrator at every verified increment.
 
-## v0.2.0-alpha product upgrade (release-ready, pending owner approval)
+## v0.2.0-alpha product upgrade (PUBLISHED 2026-12-11 with owner approval)
+
+Publication record: release https://github.com/kaykriz/continuitylab/releases/tag/v0.2.0-alpha
+(tag v0.2.0-alpha on revision 7b9ca1d; wheel + sdist + SHA256SUMS; wheel hash
+098ff423… identical to the pre-tag build, sdist rebuilt from the tagged
+revision). CI, Release Candidate and Release Gate workflows green on 7b9ca1d.
+Issues #1–#4 closed with commit + release references; #5 remains open as the
+community-feedback channel. A CI-definition defect (duplicate workflow_dispatch
+key) introduced with the scheduled-e2e job was fixed in 7b9ca1d before the tag
+was finalized; the tag therefore points at the CI-fixed revision.
 
 Release verification on the exact revision (local, 2026-12-11):
 full suite 318 passed with Godot 4.7.2 + Playwright; mandatory RC checks
