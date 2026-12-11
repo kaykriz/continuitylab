@@ -90,8 +90,10 @@ audit in `docs/v020-audit.md`). Design decisions: ADRs 0007–0012.
       into the Save Museum.
 - [x] 11. Regression investigation across Git revisions — docs-first
       `git bisect run` helper with correlation caveats (ADR 0012).
-- [ ] Deferred: 5. Side-by-side visual regression playback (ADR 0010);
-      revisit after capability 9 verification.
+- [ ] Deferred: 5. Side-by-side visual regression playback (ADR 0010).
+      Kept on the local roadmap: capability 9 (determinism) is implemented and
+      review-verified in v0.2.0, so the ADR 0010 revisit criteria are met;
+      scheduled as a candidate for the next upgrade, pending owner approval.
 
 **Supporting work:**
 

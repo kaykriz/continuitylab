@@ -13,6 +13,18 @@ Thanks for your interest in ContinuityLab!
    substantive change. Never fabricate results.
 4. **Honesty about completeness.** Report bounded/inconclusive results as such.
 
+## Feedback, bug reports and planned work
+
+Community feedback, bug reports and feature requests are welcome as GitHub
+issues — issue #5 is the standing alpha-feedback channel. Maintainer-planned
+work is tracked in the **internal backlog** (`ROADMAP.md`,
+`DEVELOPMENT_STATUS.md`) and is deliberately **not** filed as public issues;
+please do not open issues for roadmap items, and do not expect a public issue
+to be the source of truth for planned work. Completed, tested improvements are
+announced through release notes. Pull requests are reviewed against the
+internal backlog; work that duplicates shipped functionality may be closed as
+superseded with an explanation and references.
+
 ## Development setup
 
 ```bash

@@ -12,7 +12,16 @@ Publication record: release https://github.com/kaykriz/continuitylab/releases/ta
 098ff423… identical to the pre-tag build, sdist rebuilt from the tagged
 revision). CI, Release Candidate and Release Gate workflows green on 7b9ca1d.
 Issues #1–#4 closed with commit + release references; #5 remains open as the
-community-feedback channel. A CI-definition defect (duplicate workflow_dispatch
+community-feedback channel and now carries the release link.
+
+Post-publication verification (2026-12-11): published assets re-downloaded and
+checked against SHA256SUMS (wheel 098ff423… OK, sdist b728d696… OK); remote tag
+v0.2.0-alpha resolves to 7b9ca1d, matching the local tag and the CI/RC/gate-green
+revision. Community PRs #6 and #7 (worked examples; waiver walkthrough) reviewed
+against the current evaluator and closed as superseded by the shipped v0.2.0
+content (BEHAVIOUR_CONTRACTS.md §8; examples/waiver-workflow/) with thanks and
+references. Visual regression playback (capability 5) stays on the local
+roadmap with ADR 0010 revisit criteria met after capability-9 verification. A CI-definition defect (duplicate workflow_dispatch
 key) introduced with the scheduled-e2e job was fixed in 7b9ca1d before the tag
 was finalized; the tag therefore points at the CI-fixed revision.
 
